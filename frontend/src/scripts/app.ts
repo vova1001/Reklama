@@ -73,49 +73,6 @@ function initModeSwitch() {
   });
 }
 
-// ===== меню аккаунта (в левой колонке и в шапке телефона) =====
-function initMenus() {
-  $$<HTMLButtonElement>('[data-menu-btn]').forEach((btn) => {
-    const menu = $(`#${btn.getAttribute('aria-controls')}`);
-    if (!menu) return;
-    const up = !!btn.closest('.is-up');
-    const items = () => $$<HTMLElement>('[role^="menuitem"]', menu);
-    const open = () => {
-      menu.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
-      (up ? items().at(-1) : items()[0])?.focus();
-    };
-    const close = (focusBtn = true) => {
-      if (menu.hidden) return;
-      menu.hidden = true;
-      btn.setAttribute('aria-expanded', 'false');
-      if (focusBtn) btn.focus();
-    };
-    btn.addEventListener('click', () => (menu.hidden ? open() : close()));
-    btn.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        open();
-      }
-    });
-    menu.addEventListener('keydown', (e) => {
-      const list = items();
-      const i = list.indexOf(document.activeElement as HTMLElement);
-      const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: list.length - 1 }[e.key];
-      if (to !== undefined) {
-        e.preventDefault();
-        list[(to + list.length) % list.length].focus();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        close();
-      } else if (e.key === 'Tab') close(false);
-    });
-    document.addEventListener('pointerdown', (e) => {
-      if (!menu.hidden && !menu.contains(e.target as Node) && !btn.contains(e.target as Node)) close(false);
-    });
-  });
-}
-
 // ===== выход =====
 function initLogout() {
   $$<HTMLButtonElement>('[data-logout]').forEach((btn) =>
@@ -337,7 +294,7 @@ function initBell() {
 
 if (app) {
   initModeSwitch();
-  initMenus();
+
   initLogout();
   initNudge();
   initTabs();

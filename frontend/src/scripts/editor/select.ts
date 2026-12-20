@@ -3,7 +3,7 @@ import { h } from './dom';
 export interface SelectOption { value: string; title: string }
 
 export class SelectCombobox {
-  constructor(private button: HTMLButtonElement, private list: HTMLElement, options: SelectOption[], onChange: () => void) {
+  constructor(button: HTMLButtonElement, list: HTMLElement, options: SelectOption[], onChange: () => void) {
     let active = -1;
     const close = () => {
       list.hidden = true;

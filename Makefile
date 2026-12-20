@@ -49,7 +49,7 @@ prod:
 ## проверки кода
 lint:
 	cd backend && test -z "$$(gofmt -l .)" && go vet ./...
-	cd frontend && npx astro check
+	cd frontend && npm run check
 
 ## код store из SQL (sqlc в Docker) и типы фронта из OpenAPI
 gen:

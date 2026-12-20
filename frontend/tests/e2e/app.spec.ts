@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 
 // Приложение после входа: всё служебное слева (навигация, режим, аккаунт), справа — одна колонка; на телефоне —
@@ -35,7 +36,7 @@ test('раскладка: служебное слева, справа содер
     expect(rb.x).toBe(0);
     expect(col!.x).toBeGreaterThanOrEqual(rb.width - 1);
     // в колонке: навигация, режим, аккаунт
-    await expect(rail.getByRole('link', { name: 'Лента', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(rail.getByRole('link', { name: 'Обзор', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(rail.locator('#mode-rail')).toBeVisible();
     await expect(rail.locator('[data-menu-btn]')).toBeVisible();
     await expect(page.locator('.mbar')).toBeHidden();
@@ -45,11 +46,11 @@ test('раскладка: служебное слева, справа содер
     await expect(page.locator('.mbar')).toBeVisible();
     await expect(page.locator('.bn')).toBeVisible();
   }
-  // лента — сетка карточек не шире 1040; остальные страницы — одна колонка не шире 600
+  // лента — сетка карточек не шире 1040; профиль компании — одна колонка не шире 760
   const content = await page.locator('main.col > section').boundingBox();
   expect(content!.width).toBeLessThanOrEqual(1041);
   await page.goto('/app/profile');
-  expect((await page.locator('main.col > *').first().boundingBox())!.width).toBeLessThanOrEqual(601);
+  expect((await page.locator('main.col > *').first().boundingBox())!.width).toBeLessThanOrEqual(761);
   // правой колонки, виджетов прогресса, тарифа и «как это работает» нет
   await expect(page.locator('.app-side, [data-progress], .side-card')).toHaveCount(0);
   expect(await page.locator('main').textContent()).not.toMatch(/Как это работает|Тариф/);
@@ -76,7 +77,7 @@ test('режим: переключатель слева (или в шапке), 
   // навигация по режиму: у автора — «Анкета», у бизнеса — «Создать» и «Мои»
   const nav = page.locator('.rail-nav:visible, .bn:visible').first();
   await expect(nav.getByRole('link', { name: 'Анкета' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Мои' })).toBeHidden();
+  await expect(nav.locator('[data-nav=my]')).toBeHidden();
   // напоминание можно закрыть
   await page.locator('[data-nudge="creator"] [data-nudge-close]').click();
   await expect(page.locator('[data-nudge="creator"]')).toBeHidden();
@@ -90,8 +91,8 @@ test('режим: переключатель слева (или в шапке), 
   await expect.poll(async () => (await (await page.request.get('/api/me')).json()).user.mode).toBe('business');
   await expect(page.getByRole('heading', { level: 1, name: 'Авторы' })).toBeVisible();
   const nav2 = page.locator('.rail-nav:visible, .bn:visible').first();
-  await expect(nav2.getByRole('link', { name: 'Создать' })).toBeVisible();
-  await expect(nav2.getByRole('link', { name: 'Мои' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Создать задание' })).toBeVisible();
+  await expect(nav2.getByRole('link', { name: 'Задания', exact:true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -105,7 +106,7 @@ test('профиль: общие данные, профили бизнеса и 
   await basics.getByRole('button', { name: 'Сохранить' }).click();
   await expect(basics.locator('[data-err="name"]')).not.toBeEmpty();
   await expect(basics.locator('[data-err="city"]')).toHaveText('Укажите город');
-  await basics.getByLabel('Как вас называть').fill('Анна');
+  await basics.getByLabel('Ваше имя').fill('Анна');
   await basics.getByLabel('Город').fill('Казань');
   await basics.getByRole('button', { name: 'Сохранить' }).click();
   await expect(basics.locator('[data-saved]')).toHaveText('Сохранено');
@@ -151,7 +152,7 @@ test('аватар профиля: загрузка с кадрирование�
   const errors = jsErrors(page);
   await login(page, uniq(info.project.name, 'ava'));
   await page.goto('/app/profile');
-  await page.locator('[data-avatar] input[type=file]').setInputFiles(new URL('./fixtures/photo.jpg', import.meta.url).pathname);
+  await page.locator('[data-avatar] input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url)));
   const dlg = page.getByRole('dialog', { name: 'Кадрирование' });
   await expect(dlg).toBeVisible();
   await dlg.getByRole('button', { name: 'Готово' }).click();
@@ -239,15 +240,15 @@ test('адаптив 320–1440: без прокрутки вбок, кнопк�
     expect(b.height).toBeGreaterThanOrEqual(44);
     expect(b.width).toBeGreaterThanOrEqual(44);
   }
-  await nav.getByRole('link', { name: 'Профиль' }).click();
+  await nav.getByRole('link', { name: 'Компания' }).click();
   await page.waitForURL('**/app/profile');
-  await expect(nav.getByRole('link', { name: 'Профиль' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Компания' })).toHaveAttribute('aria-current', 'page');
   // планшет: колонка — только иконки, подписи — подсказкой при наведении
   await page.setViewportSize({ width: 900, height: 800 });
   const feed = page.locator('.rail .nv').first();
   expect((await feed.boundingBox())!.width).toBeLessThan(60);
   await feed.hover();
-  expect(await feed.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('"Лента"');
+  expect(await feed.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('"Обзор"');
 });
 
 test('контраст: все видимые тексты приложения не ниже 4.5:1', async ({ page }, info) => {

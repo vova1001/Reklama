@@ -20,6 +20,7 @@ const setMenu = (open: boolean) => {
   burger?.setAttribute('aria-expanded', String(open));
   burger?.setAttribute('aria-label', open ? 'Закрыть меню' : 'Меню');
 };
+burger?.removeAttribute('disabled');
 burger?.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
 menu?.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('a')) setMenu(false);
@@ -143,3 +144,4 @@ document.querySelectorAll<HTMLElement>('[data-accordion] .q').forEach((q) => {
     btn.setAttribute('aria-expanded', String(open));
   });
 });
+export {};

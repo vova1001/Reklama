@@ -4,7 +4,7 @@ set -eu
 envsubst '${PORT}' < /etc/ohvat/nginx.conf.template > /tmp/nginx.conf
 server &                                                        # API: миграции при старте, затем :8080
 API=$!
-PORT=4321 HOST=127.0.0.1 node /app/site/dist/server/entry.mjs &  # сайт
+(cd /app/site && exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 4321) &  # сайт
 SITE=$!
 nginx -e /dev/stderr -c /tmp/nginx.conf -g 'daemon off;' &                   # вход на $PORT
 WEB=$!

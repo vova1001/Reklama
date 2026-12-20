@@ -3,24 +3,28 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "start": "node ./dist/server/entry.mjs",
-    "check": "astro check",
+    "dev": "next dev -p 4321",
+    "test:security": "node --experimental-strip-types --test tests/security/*.test.mjs && node scripts/check-home.mjs",
+    "build": "next build",
+    "start": "next start -p 4321",
+    "check": "tsc --noEmit",
     "gen:api": "openapi-typescript ../backend/api/openapi.yaml -o src/lib/api.gen.ts",
     "e2e": "playwright test",
     "screens": "node scripts/screens.mjs"
   },
   "dependencies": {
-    "@astrojs/node": "^11.1.11",
-    "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.4.7",
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "^16.5.3",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "openapi-typescript": "^7.13.0",
     "typescript": "5.9"
   }

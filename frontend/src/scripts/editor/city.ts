@@ -2,7 +2,7 @@ import { CITIES } from '../../content/app';
 import { h } from './dom';
 
 export class CityCombobox {
-  constructor(private input: HTMLInputElement, private list: HTMLElement, onChange: () => void) {
+  constructor(input: HTMLInputElement, list: HTMLElement, onChange: () => void) {
     let active = -1;
     let matches: string[] = [];
     const close = () => {

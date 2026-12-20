@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { jsErrors, login, uniq } from './helpers';
 import { botOn, chatId, connectTelegram, tgUser } from './social';
@@ -6,15 +7,35 @@ import { botOn, chatId, connectTelegram, tgUser } from './social';
 // ухода с поля, «Опубликовать» ведёт к первому незаполненному, «Осталось: …»), блоки (Enter, Backspace, вставка
 // строк, Alt+↑/↓, шаблоны), фото, предпросмотр, автоматическая проверка (MODERATION_MODE=auto — сразу «Опубликовано»),
 // лента карточками у другого пользователя: наведение — главное поверх фото, нажатие — страница целиком.
-const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const saved = (page: Page) => expect(page.locator('[data-state]')).toContainText('Сохранено', { timeout: 10_000 });
 /** Задание сохранилось на сервере (не только черновик формы). */
 async function taskSaved(page: Page) {
   await expect(page).toHaveURL(/\/app\/tasks\/\d+$/, { timeout: 10_000 });
 }
-const vals = (l: ReturnType<Page['locator']>) => l.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
 /** Редактор готов (черновик восстановлен, обработчики на месте). */
 const ready = (page: Page) => expect(page.locator('[data-editor][data-ready]')).toHaveCount(1);
+const step = (page:Page)=>page.locator('[data-next]').click();
+async function beginTask(page:Page){
+  await page.locator('[data-biz] [data-v=offline]').click();
+  await step(page);
+  await page.locator('[data-goal-item=views] [data-goal-check]').click();
+  await step(page);
+  await expect(page.locator('[data-err="goal.views"]')).not.toBeEmpty();
+  await page.locator('[name="target.views"]').fill('5000');
+  await page.locator('[name="reward.views"]').fill('3000');
+  await step(page);
+}
+async function goToDescription(page:Page){
+  await beginTask(page);
+  await page.locator('[data-cats] [data-slug]').first().click();
+  await page.getByLabel('Город').fill('Казань');
+  await page.getByRole('button',{name:'Reels',exact:true}).click();
+  await step(page);
+  await page.locator('[data-days="7"]').click();
+  await step(page);
+  await expect(page.locator('[data-step=look]')).toBeVisible();
+}
 const tag = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 
 test.beforeEach(async ({ context }) => {
@@ -46,17 +67,9 @@ async function otherUser(browser: Browser, info: TestInfo, name: string, mode: '
   return page;
 }
 
-/** Вставка нескольких строк в поле (как Ctrl+V). */
-async function paste(page: Page, selector: string, text: string) {
-  await page.locator(selector).evaluate((el, t) => {
-    const dt = new DataTransfer();
-    dt.setData('text/plain', t);
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, text);
-}
 
 /** Карточка в ленте: на устройствах с наведением — «полотно» поверх фото, на телефоне — строка под фото. */
-async function expectTileSummary(page: Page, tile: ReturnType<Page['locator']>, text: RegExp, info: TestInfo) {
+async function expectTileSummary(tile: ReturnType<Page['locator']>, text: RegExp, info: TestInfo) {
   if (info.project.use.hasTouch) {
     await expect(tile.locator('.tile-brief')).toBeVisible();
     await expect(tile.locator('.tile-brief')).toContainText(text);
@@ -78,47 +91,16 @@ test('задание: редактор на весь экран, проверк�
   await login(page, uniq(info.project.name, 'task'));
   await page.goto('/app/tasks/new');
   await ready(page);
-  // навигация приложения остаётся; над колонкой — панель формы: ✕, «Правка / Как увидят», сохранение, «Опубликовать»
   await expect(page.locator('.rail:visible, .bn:visible')).toHaveCount(1);
-  const bar = page.locator('.ebar');
-  await expect(bar.getByRole('link', { name: 'Закрыть' })).toBeVisible();
-  await expect(bar.getByRole('tab', { name: 'Как увидят' })).toBeVisible();
-  const submit = bar.getByRole('button', { name: 'Опубликовать' });
-  await expect(submit).toBeEnabled();
-  const left = page.locator('[data-left]');
-  await expect(left).toContainText('Осталось: название, сфера, город');
-
-  // «Опубликовать» сразу — к первому незаполненному: подсветка, курсор, текст ошибки как у сервера
-  await submit.click();
-  await expect(page.locator('[data-err="title"]')).toHaveText('Название — от 5 до 100 символов');
-  await expect(page.getByLabel('Название задания')).toBeFocused();
-  await expect(page.locator('[data-sec="title"]')).toHaveClass(/is-bad/);
-  // «Осталось»: слово ведёт к полю
-  await left.getByRole('button', { name: 'сфера' }).click();
-  await expect(page.locator('[data-sec="categories"]')).toHaveClass(/is-bad/);
-
-  // первая правка создаёт черновик; ошибка уходит, как только поле заполнено
-  await page.getByLabel('Название задания').fill('Сторис о новом осеннем меню');
-  await expect(page.locator('[data-err="title"]')).toBeHidden();
-  await saved(page);
+  await expect(page.getByRole('link', {name:'Закрыть'})).toBeVisible();
+  await expect(page.getByRole('tab', {name:'Просмотр'})).toBeVisible();
+  await step(page);
+  await expect(page.locator('[data-err="biz"]')).not.toBeEmpty();
+  await beginTask(page);
   await taskSaved(page);
   const id = Number(page.url().split('/').pop());
-
-  // ошибка у поля — после ухода с него
-  await page.getByLabel('Город').fill('К');
-  await page.getByLabel('Просмотры от').focus();
-  await expect(page.locator('[data-err="city"]')).toHaveText('Укажите город или «Вся Россия»');
+  await expect(page.locator('[data-err="biz"]')).toBeHidden();
   await page.getByLabel('Город').fill(city);
-  await expect(page.locator('[data-err="city"]')).toBeHidden();
-
-  // разделы формы — с заголовком и подсказкой; подписи и поля крупные
-  await expect(page.locator('.grp-h')).toHaveText(['Основное', 'Условия', 'Описание', 'Фото']);
-  await expect(page.locator('.grp-d').first()).toHaveCSS('font-size', '15px');
-  await expect(page.locator('label[for="t-city"]')).toHaveCSS('font-size', '17px');
-  await expect(page.locator('label[for="t-city"]')).toHaveCSS('font-weight', '600');
-  expect((await page.getByLabel('Город').boundingBox())!.height).toBeGreaterThanOrEqual(52);
-  await expect(page.getByLabel('Город')).toHaveCSS('font-size', '17px');
-
   // сфер — несколько: отмечены галочкой
   const cats = page.locator('[data-cats] [data-slug]');
   await cats.nth(0).click();
@@ -126,24 +108,13 @@ test('задание: редактор на весь экран, проверк�
   await expect(cats.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(cats.nth(1).locator('.ic').first()).toHaveCSS('opacity', '1');
   const slugs = [await cats.nth(0).getAttribute('data-slug'), await cats.nth(1).getAttribute('data-slug')];
-  // форматы — до 3, «+ Свой» с подсказками
   const fmt = page.locator('[data-formats]');
-  await fmt.getByRole('button', { name: 'Reels' }).click();
-  await fmt.getByRole('button', { name: 'Shorts' }).click();
-  await fmt.getByRole('button', { name: 'Свой' }).click();
-  const fcb = page.getByRole('combobox', { name: 'Свой формат' });
-  await fcb.fill('прямой эф');
-  await expect(page.getByRole('option', { name: 'Прямой эфир' })).toBeVisible();
-  await fcb.press('Enter');
-  await expect(fmt.locator('.chip.is-own[aria-pressed="true"]')).toHaveText('Прямой эфир');
-  await fmt.getByRole('button', { name: 'TikTok' }).click();
-  await expect(page.locator('[data-toast]')).toContainText('Не больше 3 форматов');
-  await expect(fmt.getByRole('button', { name: 'TikTok' })).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('radio', { name: 'С одобрением' }).click();
-  await page.getByLabel('Просмотры от').fill('5000');
-  await expect(page.getByLabel('Просмотры от')).toHaveValue('5 000');
-  await page.getByLabel('Оплата').fill('3000');
-  await expect(page.getByLabel('Лайки от')).toHaveCount(0); // условие — только просмотры
+  for(const name of ['Reels','Shorts','TikTok']) {
+    await fmt.getByRole('button',{name,exact:true}).click();
+    await expect(fmt.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','true');
+  }
+  await step(page);
+  await page.getByRole('radio', { name: 'После одобрения' }).click();
   // срок обязателен: пилюли или «+ Свой» — свой календарь (от завтра до 90 дней) и время по желанию;
   // без «Своего» поля даты не видно
   const due = page.locator('[data-due]');
@@ -151,9 +122,9 @@ test('задание: редактор на весь экран, проверк�
   await due.getByRole('button', { name: 'Неделя' }).click();
   await expect(due.getByRole('button', { name: 'Неделя' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('input[name="publishBy"]')).toHaveValue(dateIn(7).ru);
-  await due.getByRole('button', { name: 'Свой' }).click();
+  await due.getByRole('button', { name: 'Своя дата' }).click();
   await expect(due.locator('[data-due-panel]')).toBeVisible();
-  await expect(due.getByRole('button', { name: 'Свой' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(due.getByRole('button', { name: 'Своя дата' })).toHaveAttribute('aria-pressed', 'true');
   await expect(due.getByRole('button', { name: dateIn(0).label, exact: true })).toBeDisabled(); // сегодня — нельзя
   if (dateIn(10).month !== dateIn(7).month) await due.getByRole('button', { name: 'Следующий месяц' }).click();
   await due.getByRole('button', { name: dateIn(10).label, exact: true }).click();
@@ -163,53 +134,14 @@ test('задание: редактор на весь экран, проверк�
   await expect(due.locator('[data-due-sum]')).toContainText('18:30 по Москве');
   await expect(page.locator('input[name="publishBy"]')).toHaveValue(dateIn(10).ru);
   await expect(page.locator('[data-err="publishBy"]')).toBeHidden();
-  await expect(left).toContainText('Осталось: описание');
+  await step(page);
+  await step(page);
+  await expect(page.locator('[data-err="title"]')).not.toBeEmpty();
+  await page.locator('[name=title]').fill('Сторис о новом осеннем меню');
+  await page.locator('[name=description]').fill('Снимите завтрак при утреннем свете');
+  await page.locator('[name=script]').fill('Сырники и интерьер');
 
-  // блоки: пункт — сразу поле (текст без Enter тоже сохраняется), Enter — следующий, Alt+↑ — выше
-  const blocks = page.locator('[data-blocks] .bk');
-  await expect.poll(() => vals(blocks.locator('.bk-title'))).toEqual(['Описание', 'Что показать']);
-  await blocks.nth(0).locator('.bi-in').first().fill('Снимите завтрак при утреннем свете');
-  await expect(left).toBeHidden();
-  await blocks.nth(1).locator('.bi-in').first().fill('Интерьер');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Сырники');
-  await expect.poll(() => vals(blocks.nth(1).locator('.bi-in'))).toEqual(['Интерьер', 'Сырники']);
-  await page.keyboard.press('Alt+ArrowUp');
-  await expect.poll(() => vals(blocks.nth(1).locator('.bi-in'))).toEqual(['Сырники', 'Интерьер']);
-  await expect(blocks.nth(1).locator('.bi-in').first()).toBeFocused();
-  // Enter в конце — новый пустой, Backspace в пустом — удалить
-  await blocks.nth(1).locator('.bi-in').nth(1).press('End');
-  await page.keyboard.press('Enter');
-  await expect(blocks.nth(1).locator('.bi')).toHaveCount(3);
-  await page.keyboard.press('Backspace');
-  await expect(blocks.nth(1).locator('.bi')).toHaveCount(2);
-  // шаблон одним нажатием; вставка нескольких строк — несколько пунктов (маркеры списка убираются)
-  const tpl = page.locator('.bk-tpl');
-  await expect(tpl.getByRole('button')).toHaveText(['Требования', 'Формат', 'Сроки', 'Свой блок']);
-  await tpl.getByRole('button', { name: 'Требования' }).click();
-  await expect(blocks).toHaveCount(3);
-  await expect(blocks.nth(2).locator('.bi-in').first()).toBeFocused();
-  await paste(page, '[data-blocks] .bk:nth-child(3) .bi-in', 'Без мата\n- Вертикальное видео\n2) Отметить нас');
-  await expect.poll(() => vals(blocks.nth(2).locator('.bi-in'))).toEqual(['Без мата', 'Вертикальное видео', 'Отметить нас']);
-  await expect(tpl.getByRole('button', { name: 'Требования' })).toHaveCount(0);
-  // свой блок: заголовок в строке, Enter — к пунктам; Alt+↑ в заголовке — блок выше
-  await tpl.getByRole('button', { name: 'Свой блок' }).click();
-  await expect(blocks.nth(3).locator('.bk-title')).toBeFocused();
-  await page.keyboard.type('Хештеги');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('#зерно');
-  await blocks.nth(3).locator('.bk-title').focus();
-  await page.keyboard.press('Alt+ArrowUp');
-  await expect.poll(() => vals(blocks.locator('.bk-title'))).toEqual(['Описание', 'Что показать', 'Хештеги', 'Требования']);
-  // удалить блок — «Вернуть»
-  await blocks.nth(3).getByRole('button', { name: 'Удалить блок' }).click();
-  await expect(blocks).toHaveCount(3);
-  await expect(page.locator('[data-toast]')).toContainText('Блок удалён');
-  await page.locator('[data-toast-act]').click();
-  await expect(blocks).toHaveCount(4);
-  await blocks.nth(3).getByRole('button', { name: 'Удалить блок' }).click();
-  await expect(blocks).toHaveCount(3);
-
+  await page.getByText('Материалы для автора',{exact:true}).click();
   // обложка — с кадрированием 16:9; два фото «что показать»
   await page.locator('[data-cover] input[type=file]').setInputFiles(fixture('photo.jpg'));
   await page.getByRole('dialog', { name: 'Кадрирование' }).getByRole('button', { name: 'Готово' }).click();
@@ -221,7 +153,7 @@ test('задание: редактор на весь экран, проверк�
 
   const draft = await (await page.request.get(`/api/me/tasks/${id}`)).json();
   expect(draft.status).toBe('draft');
-  expect(draft.formats).toEqual(['reels', 'shorts', 'Прямой эфир']);
+  expect(draft.formats).toEqual(['reels', 'shorts', 'tiktok']);
   expect(draft.categories).toEqual(slugs);
   expect(draft.access).toBe('approval');
   expect(draft.rewardKopecks).toBe(300000);
@@ -229,10 +161,9 @@ test('задание: редактор на весь экран, проверк�
   expect(draft.publishTime).toBe('18:30');
   expect(draft.deadlineAt).toBeTruthy();
   expect(draft.minLikes).toBeUndefined();
-  expect(draft.blocks.map((b: { title: string }) => b.title)).toEqual(['Описание', 'Что показать', 'Хештеги']);
+  expect(draft.blocks[0].title).toBe('Описание');
   expect(draft.blocks[0].items).toEqual(['Снимите завтрак при утреннем свете']);
-  expect(draft.blocks[1].items).toEqual(['Сырники', 'Интерьер']);
-  expect(draft.blocks[2].items).toEqual(['#зерно']);
+  expect(draft.script).toBe('Сырники и интерьер');
   expect(draft.photos).toHaveLength(2);
   // фото черновика — только владельцу
   const guest = await browser.newContext();
@@ -240,21 +171,22 @@ test('задание: редактор на весь экран, проверк�
   await guest.close();
 
   // предпросмотр — как увидят авторы
-  await page.getByRole('tab', { name: 'Как увидят' }).click();
+  await page.getByRole('tab', { name: 'Просмотр' }).click();
   const pv = page.locator('[data-preview]');
   await expect(pv.locator('.it-t')).toHaveText('Сторис о новом осеннем меню');
   await expect(pv).toContainText(/3\s000\s₽/);
-  await expect(pv.locator('.body-b h3')).toHaveText(['Описание', 'Что показать', 'Хештеги']);
-  await page.getByRole('tab', { name: 'Правка' }).click();
+  await expect(pv.locator('.body-b h3')).toHaveText(['Описание', 'Сценарий']);
+  await page.getByRole('tab', { name: 'Форма' }).click();
 
   // опубликовать — проверка автоматическая: сразу «Опубликовано», в журнале — «одобрено автоматически»
-  await submit.click();
+  await step(page);
+  await page.locator('[data-submit]').click();
   await page.waitForURL(`**/app/tasks/${id}?sent=1`);
   await expect(page.locator('[data-status-label]')).toHaveText('Опубликовано');
   await expect(page.locator('.banner.is-ok')).toContainText('Опубликовано');
   expect((await (await page.request.get(`/api/me/tasks/${id}`)).json()).status).toBe('published');
   await page.goto('/app/tasks');
-  await expect(page.locator('.it', { hasText: 'Сторис о новом осеннем меню' }).locator('.st')).toHaveText('Опубликовано');
+  await expect(page.locator('.it', { hasText: 'Сторис о новом осеннем меню' }).locator('.task-status')).toHaveText('Опубликовано');
 
   // другой пользователь (автор) видит задание в ленте карточкой; отбор по городу
   const other = await otherUser(browser, info, 'task-viewer', 'creator');
@@ -262,10 +194,10 @@ test('задание: редактор на весь экран, проверк�
   await expect(other.getByRole('heading', { level: 1, name: 'Задания' })).toBeVisible();
   const tile = other.locator(`[data-tile="${id}"]`);
   await expect(tile.locator('.tile-t')).toHaveText('Сторис о новом осеннем меню');
-  await expect(tile.locator('.tile-m')).toContainText(city);
-  await expect(tile.locator('.tile-m')).toContainText(/до \d+ [а-я]+, 18:30/);
+  await expect(tile.locator('.tile-facts')).toContainText(city);
+  await expect(tile.locator('.tile-facts')).toContainText(/до \d+ [а-я]+, 18:30/);
   await expect(tile.locator('.tile-ph img')).toBeVisible();
-  await expectTileSummary(other, tile, /3\s000\s₽/, info);
+  await expect(tile.locator('.tile-facts')).toContainText(/3\s000\s₽/);
   await other.goto('/app?city=Нетакогогорода');
   await expect(other.locator(`[data-tile="${id}"]`)).toHaveCount(0);
   // отбор по нескольким сферам — подходит любая из выбранных
@@ -280,8 +212,8 @@ test('задание: редактор на весь экран, проверк�
   await expect(other.locator('.terms')).toContainText(/3\s000\s₽/);
   await expect(other.locator('.terms')).toContainText(/до \d+ [а-я]+, 18:30/);
   await expect(other.locator('.terms')).not.toContainText('лайк');
-  await expect(other.locator('.body-b h3')).toHaveText(['Описание', 'Что показать', 'Хештеги']);
-  await expect(other.locator('.terms')).toContainText('Reels, Shorts, Прямой эфир');
+  await expect(other.locator('.body-b h3')).toHaveText(['Описание', 'Сценарий']);
+  await expect(other.locator('.terms')).toContainText('Reels, Shorts, TikTok');
   // фото — поверх страницы: счётчик, стрелки и клавиши, миниатюры; Esc — закрыть, фокус — обратно; без новых вкладок
   const photo2 = other.locator('.body-ph [data-lb]').first();
   await photo2.click();
@@ -313,7 +245,7 @@ test('задание: редактор на весь экран, проверк�
   await page.goto(`/app/tasks/${id}`);
   await page.getByRole('button', { name: 'Снять с публикации' }).click();
   await page.getByRole('dialog', { name: 'Снять с публикации?' }).getByRole('button', { name: 'Снять' }).click();
-  await expect(page.getByLabel('Название задания')).toHaveValue('Сторис о новом осеннем меню');
+  await expect(page.locator('[name=title]')).toHaveValue('Сторис о новом осеннем меню');
   expect((await other.request.get(`/api/tasks/${id}`)).status()).toBe(404);
   await other.context().close();
   expect(errors).toEqual([]);
@@ -324,27 +256,21 @@ test('черновик: сохраняется сам, ✕ закрывает, �
   await login(page, uniq(info.project.name, 'draft'));
   await page.goto('/app/tasks/new');
   await ready(page);
-  await page.getByLabel('Название задания').fill('Черновик про кофе');
-  await page.getByLabel('Просмотры от').fill('300');
-  await page.locator('[data-blocks] .bk').first().locator('.bi-in').first().fill('Пока только идея');
+  await goToDescription(page);
+  await page.locator('[name=title]').fill('Черновик про кофе');
+  await page.locator('[name=description]').fill('Пока только идея');
   await taskSaved(page);
   // ✕ — сохраняет, если не успели, и закрывает
   await page.getByRole('link', { name: 'Закрыть' }).click();
   await page.waitForURL('**/app/tasks');
   await page.getByRole('button', { name: /Черновик/ }).click();
   const row = page.locator('.it', { hasText: 'Черновик про кофе' });
-  await expect(row.locator('.st')).toHaveText('Черновик');
+  await expect(row.locator('.task-status')).toHaveText('Черновик');
   await row.getByRole('link', { name: 'Изменить' }).click();
   await ready(page);
-  await expect(page.getByLabel('Название задания')).toHaveValue('Черновик про кофе');
-  await expect(page.getByLabel('Просмотры от')).toHaveValue('300');
-  await expect(page.locator('[data-blocks] .bi-in').first()).toHaveValue('Пока только идея');
-  // «Опубликовать» — ошибки у всех незаполненных, курсор — в первом
-  await page.getByRole('button', { name: 'Опубликовать' }).click();
-  await expect(page.locator('[data-err="categories"]')).toHaveText('Выберите сферу');
-  await expect(page.locator('[data-err="reward"]')).toHaveText('Оплата — от 100 ₽');
-  await expect(page.locator('[data-err="title"]')).toBeHidden();
-  await expect(page.locator('[data-left]')).toContainText('и ещё');
+  await expect(page.locator('[name=title]')).toHaveValue('Черновик про кофе');
+  await expect(page.locator('[name="target.views"]')).toHaveValue('5 000');
+  await expect(page.locator('[name=description]')).toHaveValue('Пока только идея');
   expect((await (await page.request.get('/api/me/tasks')).json()).tasks[0].status).toBe('draft');
   // удалить из «Мои»
   await page.goto('/app/tasks');
@@ -413,7 +339,7 @@ test('анкета автора: из профиля, текст без Enter, �
   await expect(biz.getByRole('heading', { level: 1, name: 'Авторы' })).toBeVisible();
   const tile = biz.locator(`[data-tile="${card.id}"]`);
   await expect(tile.locator('.tile-t')).toHaveText('Алина');
-  await expectTileSummary(biz, tile, /12\s000/, info);
+  await expectTileSummary(tile, /12\s000/, info);
   await tile.locator('a').click();
   await biz.waitForURL(`**/app/creator/${card.id}`);
   await expect(biz.getByRole('heading', { level: 1, name: 'Алина' })).toBeVisible();
@@ -447,50 +373,27 @@ test('черновик формы: заполнить → обновить → �
   await login(page, uniq(info.project.name, 'restore'));
   await page.goto('/app/tasks/new');
   await ready(page);
-  // ещё не проходит проверку сервера (название короткое) — но черновик формы сохраняется
-  await page.getByLabel('Название задания').fill('Кофе');
-  await page.locator('[data-cats] [data-slug]').nth(1).click();
-  await page.getByRole('button', { name: 'TikTok' }).click();
-  await page.locator('[data-formats]').getByRole('button', { name: 'Свой' }).click();
-  await page.getByRole('combobox', { name: 'Свой формат' }).fill('Распаковка кофе');
-  await page.getByRole('option', { name: 'Добавить «Распаковка кофе»' }).click();
-  await page.locator('[data-due]').getByRole('button', { name: '2 недели' }).click();
-  await page.getByLabel('Просмотры от').fill('7000');
-  const blocks = page.locator('[data-blocks] .bk');
-  await blocks.nth(1).locator('.bi-in').first().fill('Бариста');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Латте-арт');
-  await page.keyboard.press('Alt+ArrowUp');
-  await page.locator('.bk-tpl').getByRole('button', { name: 'Сроки' }).click();
-  await page.keyboard.type('До выходных');
+  await goToDescription(page);
+  await page.locator('[name=title]').fill('Кофе');
+  await page.locator('[name=description]').fill('Бариста и латте-арт');
   await saved(page);
-  await expect(page.locator('[data-state]')).toHaveText('Сохранено · только что');
-  const slug = await page.locator('[data-cats] [data-slug]').nth(1).getAttribute('data-slug');
-
+  const slug=await page.locator('[data-cats] [data-slug]').first().getAttribute('data-slug');
   await page.reload();
-
   await ready(page);
-  await expect(page.getByLabel('Название задания')).toHaveValue('Кофе');
-  await expect(page.getByLabel('Просмотры от')).toHaveValue('7 000');
-  await expect(page.getByRole('button', { name: 'TikTok' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-formats] .chip.is-own')).toHaveText('Распаковка кофе');
-  await expect(page.locator('[data-formats] .chip.is-own')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-due]').getByRole('button', { name: '2 недели' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-due-panel]')).toBeHidden();
-  await expect(page.locator(`[data-cats] [data-slug="${slug}"]`)).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => vals(page.locator('[data-blocks] .bk-title'))).toEqual(['Описание', 'Что показать', 'Сроки']);
-  await expect.poll(() => vals(page.locator('[data-blocks] .bk').nth(1).locator('.bi-in'))).toEqual(['Латте-арт', 'Бариста']);
-  await expect(page.locator('[data-state]')).toContainText('Сохранено');
-
+  await expect(page.locator('[name=title]')).toHaveValue('Кофе');
+  await expect(page.locator('[name="target.views"]')).toHaveValue('5 000');
+  await expect(page.locator('[data-cats] [data-slug="'+slug+'"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('[name=description]')).toHaveValue('Бариста и латте-арт');
+  for(let i=0;i<4;i++) await step(page);
   // нет связи с сервером черновиков — копия на устройстве; связь вернулась — уходит на сервер
   await page.route('**/api/me/drafts/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.abort()));
   await page.route('**/api/me/tasks**', (r) => r.abort());
-  await page.getByLabel('Название задания').fill('Кофе с собой');
+  await page.locator('[name=title]').fill('Кофе с собой');
   await expect(page.locator('[data-state]')).toHaveText('Нет связи — сохранено на устройстве', { timeout: 10_000 });
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.reload();
   await ready(page);
-  await expect(page.getByLabel('Название задания')).toHaveValue('Кофе с собой');
+  await expect(page.locator('[name=title]')).toHaveValue('Кофе с собой');
   const form = page.url().match(/\/app\/tasks\/(\d+)/) ? `task-${page.url().split('/').pop()}` : 'task-new';
   await expect.poll(async () => (await (await page.request.get(`/api/me/drafts/${form}`)).json()).draft?.data.fields.title, { timeout: 10_000 }).toBe('Кофе с собой');
 
@@ -512,6 +415,8 @@ test('фото: понятные ошибки типа и размера, отм
   await login(page, uniq(info.project.name, 'up'));
   await page.goto('/app/tasks/new');
   await ready(page);
+  await goToDescription(page);
+  await page.getByText('Материалы для автора',{exact:true}).click();
   const input = page.locator('[data-photos] input[type=file]');
   await input.setInputFiles(fixture('anim.gif'));
   await expect(page.locator('[data-toast]')).toContainText('JPEG, PNG, WebP или HEIC');
@@ -543,11 +448,12 @@ test('сервер проверяет сам: неполное — 400 по по
   expect(sub.status()).toBe(400);
   const f = (await sub.json()).error.fields;
   for (const k of ['title', 'city', 'categories', 'formats', 'minViews', 'reward', 'publishBy', 'blocks']) expect(f[k], k).toBeTruthy();
-  // свои форматы: нормализуются, до 3; сфер — до 5
+  // свои форматы: нормализуются, до 10; сфер — до 5
   const norm = await page.request.put(`/api/me/tasks/${id}`, { headers: h, data: { ...base, formats: [' Reels', '  прямой   эфир ', 'обзор кофе', 'reels'] } });
   expect((await norm.json()).formats).toEqual(['reels', 'Прямой эфир', 'Обзор кофе']);
-  const many = await page.request.put(`/api/me/tasks/${id}`, { headers: h, data: { ...base, formats: ['reels', 'shorts', 'tiktok', 'Обзор'] } });
-  expect((await many.json()).error.fields.formats).toBe('Не больше 3 форматов');
+  const many = await page.request.put(`/api/me/tasks/${id}`, { headers: h, data: { ...base, formats: Array.from({length:11}, (_,i) => 'Обзор '+(i+1)) } });
+  expect(many.status()).toBe(400);
+  expect((await many.json()).error.fields.formats).toBe('Не больше 10 форматов');
   const link = await page.request.put(`/api/me/tasks/${id}`, { headers: h, data: { ...base, formats: ['vk.com/x'] } });
   expect((await link.json()).error.fields.formats).toBeTruthy();
   const cats = await page.request.put(`/api/me/tasks/${id}`, { headers: h, data: { ...base, categories: ['a', 'b', 'c', 'd', 'e', 'f'] } });

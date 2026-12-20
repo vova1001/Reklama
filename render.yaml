@@ -1,4 +1,4 @@
-# Render Blueprint: один веб-сервис (nginx + Astro + Go в одном контейнере), база — внешняя PostgreSQL (Neon).
+# Render Blueprint: один веб-сервис (nginx + Next.js + Go в одном контейнере), база — внешняя PostgreSQL (Neon).
 # Все настройки — переменные окружения (тот же список — .env.example). Секреты — sync: false: значения вводятся
 # в Render → сервис → Environment и в файлах не хранятся.
 # [ПЕРЕЕЗД] — строки, которые меняются при переезде (deploy/README.md).

@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 
 // Вход по почте: код берётся из журнала бэкенда (режим разработки, MAIL_PROVIDER=log) — сайт поднят через docker compose.
-const repo = new URL('../../../', import.meta.url).pathname;
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 
 function codeFor(email: string): string {
   const logs = execSync('docker compose logs backend --no-log-prefix --since 10m', { cwd: repo, encoding: 'utf8', maxBuffer: 32 << 20 });
