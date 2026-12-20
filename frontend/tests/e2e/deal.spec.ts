@@ -1,0 +1,131 @@
+import { test, expect } from '@playwright/test';
+
+test('Первый экран deal do соответствует сетке Figma', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const [selector, x, y, width, height] of [
+    ['[data-intro]', 0, 0, 1440, 800],
+    ['[data-intro] header', 0, 0, 1440, 88],
+    ['[aria-label="deal do"]', 64, 32, 104, 24],
+    ['h1', 347, 288, 746, 160],
+    ['#join a:first-child', 528, 552, 184, 48],
+  ] as const) {
+    expect(await page.locator(selector).boundingBox(), selector).toEqual({ x, y, width, height });
+  }
+  const lineWidths = await page
+    .locator('h1 > span')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().width));
+  expect(Math.abs(lineWidths[0] - 596)).toBeLessThan(3);
+  expect(Math.abs(lineWidths[1] - 746)).toBeLessThan(3);
+  await expect(page.getByRole('heading', { name: 'Коллаборации начинаются здесь' })).toBeVisible();
+  await expect(page.locator('#join a').last()).toHaveAttribute('href', '#business');
+});
+
+test('Смена темы сохраняется после перезагрузки', async ({ page }) => {
+  await page.goto('/');
+  const toggle = page.locator('[data-theme-toggle]');
+  await toggle.click();
+  await expect(page.locator('[data-intro]')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('След за мышью остаётся позади текста и исчезает', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.goto('/');
+  await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const [x, y] of [
+    [208, 322],
+    [396, 266],
+    [584, 210],
+  ])
+    await page.mouse.move(x, y);
+  const trail = page.locator('[data-trail]');
+  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(3);
+  const card = trail.locator('img').nth(2);
+  await expect(card).toHaveCSS('border-radius', '24px');
+  expect(await card.boundingBox()).toEqual({ x: 494, y: 90, width: 180, height: 240 });
+  await expect(trail).toHaveCSS('z-index', '0');
+  await expect(trail).toHaveCSS('pointer-events', 'none');
+  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('Ограничение движения отключает след и появление букв', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.mouse.move(230, 320);
+  await expect(page.locator('h1 > span > span > span').first()).toHaveCSS('animation-name', 'none');
+  expect(
+    await page.locator('[data-trail]').evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+});
+
+test('Эффекты кнопок, меню и заголовка', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/');
+  const letters = page.locator('h1 > span > span > span');
+  await expect(letters).toHaveCount('Коллаборацииначинаютсяздесь'.length);
+  expect(await letters.first().evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');
+  expect(
+    await letters.last().evaluate((el) => parseFloat(getComputedStyle(el).animationDelay)),
+  ).toBeGreaterThan(0.6);
+  const active = 'rgb(96, 57, 223)';
+  const login = page.locator('[data-login]');
+  await login.hover();
+  await expect(login).toHaveCSS('background-color', active);
+  await expect(page.locator('header a[href="#join"]:visible')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  const nav = page.locator('header nav a').first();
+  await nav.hover();
+  await expect(nav).toHaveCSS('background-color', active);
+  await expect(nav).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await page.locator('#join a').last().hover();
+  await expect(page.locator('#join a').last()).toHaveCSS('background-color', active);
+  await expect(page.locator('#join a').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('Некорректное значение cookie не попадает в разметку', async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: 'deal-theme', value: 'invalid-deal-theme', url: baseURL! }]);
+  const response = await page.goto('/');
+  expect(await response!.text()).not.toContain('invalid-deal-theme');
+  await expect(page.locator('[data-intro]')).toHaveAttribute('data-theme', 'light');
+});
+
+test('Компактное меню доступно с клавиатуры', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.goto('/');
+  const menu = page.locator('[data-home-burger]');
+  await expect(menu).toBeEnabled();
+  await menu.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-home-menu] a').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(page.locator('[data-home-menu]')).toBeHidden();
+});
+
+test('Первый экран без обрезки в промежуточных размерах', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const width of [320, 375, 640, 641, 768, 800, 1024, 1119, 1120, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const outside = await page
+      .locator('h1 > span, header a:visible, #join a, [data-theme-toggle]')
+      .evaluateAll((items) =>
+        items
+          .filter((item) => {
+            const { left, right } = item.getBoundingClientRect();
+            return left < 0 || right > window.innerWidth;
+          })
+          .map((item) => item.textContent),
+      );
+    expect(outside, String(width)).toEqual([]);
+  }
+});

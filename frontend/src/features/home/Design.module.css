@@ -1,0 +1,32 @@
+@import '@fontsource/roboto-mono/400.css';
+
+/* Scoped to deal do so the workspace and legacy sections keep their own theme. */
+.theme {
+  --surface: #f5f3ef;
+  --ink: #282725;
+  --accent: #6039df;
+  --on-accent: #fff;
+  --mono: 'Roboto Mono', monospace;
+  --gutter: clamp(24px, calc(100vw / 22.5), 64px);
+  --ease: 200ms ease-out;
+  --radius-pill: 100px;
+  --content-width: 1440px;
+  --control-height: 48px;
+  --copy: 400 16px/20px var(--mono);
+  --display: 600 min(88px, 11vw) / 0.9090909091 Inter, sans-serif;
+}
+
+.theme[data-theme='dark'] {
+  --surface: #07090b;
+  --ink: #f5f3ef;
+  --accent: #e4f970;
+  --on-accent: #151810;
+  color-scheme: dark;
+}
+
+@media (max-width: 640px) {
+  .theme {
+    --gutter: 16px;
+    --copy: 400 clamp(12px, 3.55vw, 16px) / 20px var(--mono);
+  }
+}

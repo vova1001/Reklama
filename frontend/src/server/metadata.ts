@@ -9,7 +9,7 @@ export function publicMetadata(path: string, title: string, description: string)
     alternates: { canonical: url },
     openGraph: {
       type: 'website',
-      siteName: 'Охват',
+      siteName: path === '/' ? 'deal do' : 'Охват',
       locale: 'ru_RU',
       url,
       title,

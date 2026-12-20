@@ -1,4 +1,4 @@
-// Поведение сайта без библиотек: шапка, меню, появление при прокрутке, параллакс фото, вопросы.
+// Поведение сайта без библиотек: шапка, меню, появление при прокрутке, вопросы.
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // Шапка сворачивается в «пилюлю» после первого экрана и разворачивается у самого верха (с запасом, чтобы не дрожала)
@@ -50,30 +50,6 @@ if ('IntersectionObserver' in window && !reduce.matches) {
   items.forEach((el) => io.observe(el));
 } else {
   items.forEach((el) => el.classList.add('is-in'));
-}
-
-// Лёгкий параллакс и масштаб у фото первого экрана
-const pics = document.querySelector<HTMLElement>('[data-parallax]');
-if (pics && !reduce.matches) {
-  const imgs = [...pics.querySelectorAll<HTMLImageElement>('img')];
-  let ticking = false;
-  const update = () => {
-    ticking = false;
-    const r = pics.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight) return;
-    const p = Math.min(Math.max(window.scrollY / Math.max(r.bottom + window.scrollY, 1), 0), 1);
-    imgs.forEach((img, i) => {
-      const k = i % 2 ? 1 : 0.7; // соседние фото — с разной скоростью
-      img.style.transform = p ? `translate3d(0, ${(-14 * p * k).toFixed(2)}px, 0) scale(${(1 + 0.07 * p).toFixed(4)})` : '';
-    });
-  };
-  window.addEventListener('scroll', () => {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(update);
-    }
-  }, { passive: true });
-  update();
 }
 
 // Прогресс при прокрутке: --p (0…1) для подсветки мысли по словам и прорисовки линий схем.

@@ -1,6 +1,5 @@
 import { publicMetadata } from '../server/metadata';
-import Header from '../shared/ui/Header';
-import Hero from '../features/home/Hero';
+import Intro from '../features/home/intro/Intro';
 import How from '../features/home/How';
 import Head from '../features/home/Head';
 import Plans from '../features/home/Plans';
@@ -20,18 +19,17 @@ export const dynamic = 'force-dynamic';
 export function generateMetadata() {
   return publicMetadata(
     '/',
-    'Охват — реклама у авторов видео с оплатой за результат',
-    'Разместите задание с условиями: автор снимет ролик, сервис проверит просмотры и сам переведёт оплату. Начните бесплатно.',
+    'deal do — Коллаборации начинаются здесь',
+    'Находите партнёров, создавайте контент и развивайте свои проекты.',
   );
 }
 export default async function HomePage() {
   const home = await getHome();
   return (
     <>
-      <Header />
       <ZoneNav />
+      <Intro />
       <main>
-        <Hero />
         <Why />
         <section className="zone light biz-zone" id="business" data-zone="business" aria-label="Для бизнеса">
           <div className="w">

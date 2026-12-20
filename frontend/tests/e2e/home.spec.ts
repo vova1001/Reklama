@@ -13,9 +13,9 @@ test('главная открывается, все блоки на месте, 
   const errors = watchErrors(page);
   const res = await page.goto('/');
   expect(res?.status()).toBe(200);
-  await expect(page).toHaveTitle(/Охват/);
+  await expect(page).toHaveTitle(/deal do/);
   await expect(page.locator('h1')).toHaveCount(1);
-  await expect(page.locator('h1')).toContainText('Реклама у авторов видео');
+  await expect(page.locator('h1')).toHaveAccessibleName('Коллаборации начинаются здесь');
   // логика страницы: зачем это → для бизнеса → для авторов → темы, вопросы, призыв
   for (const h of ['Охват соединяет бизнес', 'на ваших условиях', 'Заказы по вашей теме', 'Задания в любой теме', 'Частые вопросы', 'Разместите первое задание']) {
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(h) })).toBeAttached();
@@ -32,7 +32,7 @@ test('главная открывается, все блоки на месте, 
   await expect(page.locator('.af-list .t-free')).toHaveCount(3);
   await expect(page.locator('.flow3 [data-node]')).toHaveCount(3);
   await expect(page.locator('.flow3 .seg')).toHaveCount(2);
-  await expect(page.locator('.pic img')).toHaveCount(4);
+  await expect(page.locator('[data-trail] img')).toHaveCount(4);
   await expect(page.locator('.st')).toHaveCount(4);
   // прокрутка до конца — подгружаются фото, проявляются блоки
   await page.evaluate(async () => {
@@ -95,29 +95,21 @@ test('нет горизонтальной прокрутки', async ({ page }) 
 test('мобильное меню открывается и закрывается', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'меню проверяем на телефоне');
   await page.goto('/');
-  const burger = page.locator('[data-burger]');
+  const burger = page.locator('[data-home-burger]');
   await burger.click();
   await expect(burger).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('[data-menu]')).toBeVisible();
-  await page.locator('[data-menu] a', { hasText: 'Вопросы' }).click();
+  await expect(page.locator('[data-home-menu]')).toBeVisible();
+  await page.locator('[data-home-menu] a', { hasText: 'вопросы' }).click();
   await expect(burger).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('шапка сворачивается в «пилюлю» и разворачивается у верха', async ({ page }) => {
+test('у гостя доступны вход и выбор роли', async ({page}) => {
   await page.goto('/');
-  const bar = page.locator('[data-bar]');
-  const shell = bar.locator('.shell');
-  await expect(bar).not.toHaveClass(/is-pill/);
-  const full = await shell.boundingBox();
-  await page.evaluate(() => window.scrollTo(0, 900));
-  await expect(bar).toHaveClass(/is-pill/);
-  await page.waitForTimeout(900);
-  const pill = await shell.boundingBox();
-  expect(pill!.width).toBeLessThan(full!.width);
-  expect(pill!.y).toBeGreaterThan(0);
-  expect(await shell.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThan(20);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(bar).not.toHaveClass(/is-pill/);
+  await expect(page.locator('[data-login]')).toHaveAttribute('href','/login');
+  if (await page.locator('[data-home-burger]').isVisible()) {
+    await page.locator('[data-home-burger]').click();
+  }
+  await expect(page.locator('[data-intro] header a[href="#join"]:visible')).toHaveCount(1);
 });
 
 test('переключатель зон виден внутри зон и показывает текущую', async ({ page }) => {
@@ -150,7 +142,7 @@ test.describe('уменьшение движения', () => {
     await expect(page.locator('.why .flow [data-node].on')).toHaveCount(5);
     const tw = await page.locator('.thought .tw').last().evaluate((el) => getComputedStyle(el).opacity);
     expect(tw).toBe('1');
-    const word = await page.locator('.hero h1 .wd').first().evaluate((el) => getComputedStyle(el).opacity);
+    const word = await page.locator('h1 span span').first().evaluate((el) => getComputedStyle(el).opacity);
     expect(word).toBe('1');
   });
 });

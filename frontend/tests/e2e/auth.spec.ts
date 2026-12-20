@@ -114,10 +114,10 @@ test('вход по почте → сразу приложение → выхо�
   await expect(page).toHaveURL(/\/app$/);
   await page.goto('/account');
   await expect(page).toHaveURL(/\/app$/);
-  // на главной вместо «Войти» — аватар со ссылкой в приложение
+  // на главной вместо «Войти» — кнопка со ссылкой в приложение
   await page.goto('/');
   await expect(page.locator('[data-me]')).toHaveAttribute('href', '/app');
-  await expect(page.locator('.bar .login')).toHaveCount(0);
+  await expect(page.locator('[data-login]')).toHaveCount(0);
 
   // cookie сессии — httpOnly, SameSite=Lax
   const sess = (await page.context().cookies()).find((c) => c.name === 'ohvat_session');
@@ -128,7 +128,7 @@ test('вход по почте → сразу приложение → выхо�
   await page.locator('[data-menu-btn]:visible').first().click();
   await page.getByRole('menuitem', { name: 'Выйти' }).click();
   await page.waitForURL((u) => u.pathname === '/');
-  await expect(page.locator('.bar .login')).toHaveCount(1);
+  await expect(page.locator('[data-login]')).toHaveCount(1);
   await page.goto('/app');
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);
