@@ -3,6 +3,7 @@
   --panel: #ffffffeb;
   --lime: #e4f970;
   background: var(--surface);
+  transition: background-color var(--ease);
   color: var(--ink);
   font: var(--copy);
   letter-spacing: 0;
@@ -47,7 +48,8 @@
   gap: 24px;
 }
 .formats {
-  background: radial-gradient(ellipse 25% 60% at 12% 0%, #d2fa6180,transparent),radial-gradient(ellipse 28% 60% at 97% 50%, #f787c894,transparent);
+  position: relative;
+  z-index: 1;
 }
 .formats > div:first-child p { max-width: 49ch; margin-top: 24px; }
 .stack { display: grid; gap: 16px; }
@@ -138,6 +140,9 @@
 .landing footer a, .landing footer span { display:block; margin-top:12px; }
 .landing footer a:hover { text-decoration:underline; }
 :global([data-theme=dark]) + .landing footer img { filter:brightness(0) invert(1); }
+@media (prefers-reduced-motion: reduce) {
+  .landing { transition: none; }
+}
 @keyframes reveal { from { opacity:0; filter:blur(4px); } to { opacity:1; filter:none; } }
 @keyframes lift { from { opacity:.15; transform:translateY(16px); } }
 @media (prefers-reduced-motion:no-preference) {
