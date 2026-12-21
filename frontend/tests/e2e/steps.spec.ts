@@ -40,3 +40,36 @@ test('При уменьшенном движении шаги доступны �
   await expect(section.locator('strong')).toHaveText('02');
   await expect(section.locator('[aria-live] h3')).toHaveText('Задача и отклики');
 });
+
+test('До смены содержимого поднимается старая карточка обеих ролей', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/#steps');
+  const section = page.locator('#steps');
+  const card = section.locator('[aria-hidden=true]');
+  for (const [role, before, after] of [
+    ['Блогерам', 'Создайте анкету автора', 'Подходящие партнёры'],
+    ['Брендам', 'Создайте анкету бренда', 'Отклики на задачу'],
+  ]) {
+    await section.getByRole('button', { name: role }).click();
+    await expect(card.locator('h3')).toHaveText(before);
+    await card.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const midway = await section.evaluate(async el => {
+      const panel = el.querySelector<HTMLElement>('[aria-hidden=true]')!;
+      el.querySelector<HTMLButtonElement>('[aria-label="Следующий шаг"]')!.click();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const [exit] = panel.getAnimations();
+      exit.pause();
+      exit.currentTime = Number(exit.effect!.getTiming().duration) / 2;
+      const y = new DOMMatrix(getComputedStyle(panel).transform).m42;
+      const title = panel.querySelector('h3')!.textContent;
+      exit.play();
+      return { title, y };
+    });
+    expect(midway.title).toBe(before);
+    expect(midway.y).toBeLessThan(0);
+    await expect(card.locator('h3')).toHaveText(after);
+    await expect(card).toHaveCSS('transform', 'none');
+    await section.getByRole('button', { name: 'Предыдущий шаг' }).click();
+    await expect(card.locator('h3')).toHaveText(before);
+  }
+});

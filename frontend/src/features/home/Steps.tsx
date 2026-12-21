@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -22,7 +22,46 @@ export default function Steps() {
   const root = useRef<HTMLElement>(null);
   const [role, setRole] = useState(0);
   const [index, setIndex] = useState(0);
-  const [name, description, title, rows, action] = flows[role][index];
+  const step = flows[role][index];
+  const [name, description] = step;
+  const [displayed, setDisplayed] = useState(step);
+  const [, , title, rows, action] = displayed;
+  const card = useRef<HTMLDivElement>(null);
+  const target = useRef(step);
+  const leaving = step !== displayed;
+
+  useLayoutEffect(() => {
+    target.current = step;
+  }, [step]);
+
+  useLayoutEffect(() => {
+    const node = card.current!;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !node.animate) {
+      if (leaving) setDisplayed(target.current);
+      return;
+    }
+    if (!leaving) return;
+    const exit = node.animate([
+      { transform: 'translateY(0)', opacity: 1 },
+      { transform: 'translateY(-13px)', opacity: 1, offset: 0.65 },
+      { transform: 'translateY(-16px)', opacity: 0 },
+    ], { duration: 280, easing: 'ease-in-out', fill: 'forwards' });
+    exit.onfinish = () => setDisplayed(target.current);
+    return () => {
+      exit.onfinish = null;
+      exit.cancel();
+    };
+  }, [leaving]);
+
+  const previous = useRef(displayed);
+  useLayoutEffect(() => {
+    if (previous.current === displayed) return;
+    previous.current = displayed;
+    const node = card.current!;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !node.animate) return;
+    const enter = node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 170, easing: 'ease-out' });
+    return () => enter.cancel();
+  }, [displayed]);
   const pin = useRef<HTMLDivElement>(null);
   const last = flows[role].length - 1;
 
@@ -89,7 +128,7 @@ export default function Steps() {
               <strong>0{index + 1}</strong><h3>{name}</h3><p>{description}</p>
             </div>
           </div>
-          <div key={role + '-' + index} className={s.demo} aria-hidden="true">
+          <div ref={card} className={s.demo} aria-hidden="true">
             <img src="/deal-do.svg" width="70" height="16" alt="" />
             <h3>{title}</h3>
             {rows.map(row => {

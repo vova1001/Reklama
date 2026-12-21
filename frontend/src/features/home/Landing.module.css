@@ -156,7 +156,7 @@
 @keyframes lift { from { opacity:.15; transform:translateY(16px); } }
 @media (prefers-reduced-motion:no-preference) {
   .heading[data-shown=true] span span { animation:reveal .32s ease-out backwards; }
-  .demo, .questions details[open] > p { animation:lift .32s ease-out; }
+  .questions details[open] > p { animation:lift .32s ease-out; }
   @media (hover:hover) {
     .landing article:hover { transform:scale(1.025); }
   }
