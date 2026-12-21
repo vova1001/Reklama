@@ -45,9 +45,8 @@ test('Ограничение движения отключает появлен�
   await page.goto('/');
   await expect(page.locator('h1 > span > span > span').first()).toHaveCSS('animation-name','none');
 });
-test('Эффекты кнопок, меню и заголовка', async ({ page, isMobile }) => {
-  test.skip(isMobile);
-  await page.setViewportSize({ width: 1440, height: 800 });
+test('Заголовок появляется по буквам с размытием только слова «здесь»', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const letters = page.locator('h1 > span > span > span');
   await expect(letters).toHaveCount('Коллаборацииначинаютсяздесь'.length);
@@ -55,6 +54,24 @@ test('Эффекты кнопок, меню и заголовка', async ({ pag
   expect(
     await letters.last().evaluate((el) => parseFloat(getComputedStyle(el).animationDelay)),
   ).toBeGreaterThan(0.6);
+  const style = await page.addStyleTag({ content: 'h1 span span span { animation: none !important; }' });
+  await style.evaluate(el => {
+    void document.body.offsetWidth;
+    el.textContent = 'h1 span span span { animation-play-state: paused !important; animation-delay: -160ms !important; }';
+  });
+  const blurred = await letters.evaluateAll(nodes => nodes
+    .filter(node => getComputedStyle(node).filter !== 'none')
+    .map(node => node.textContent).join(''));
+  expect(blurred).toBe('здесь');
+  await letters.evaluateAll(nodes => nodes.forEach(node => node.getAnimations().forEach(a => a.finish())));
+  await expect(letters.last()).toHaveCSS('filter', 'none');
+  await expect(letters.last()).toHaveCSS('opacity', '1');
+});
+
+test('Эффекты кнопок и меню', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/');
   const active = 'rgb(96, 57, 223)';
   const login = page.locator('[data-login]');
   await login.hover();

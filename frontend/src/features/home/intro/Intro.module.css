@@ -170,18 +170,19 @@
   margin-left: 0.22em;
 }
 @keyframes reveal {
-  from {
-    opacity: 0;
-    filter: blur(0.08em);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes focusLetter {
+  from { filter: blur(0.1em); }
+  to { filter: blur(0); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .word > span {
     animation: reveal 280ms ease-out backwards;
+  }
+  .line:last-child .word:last-child > span {
+    animation: reveal 320ms ease-out backwards, focusLetter 520ms ease-in-out backwards;
   }
 }
 .offer p {
