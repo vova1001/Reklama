@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('Первый экран deal do соответствует сетке Figma', async ({ page }) => {
+test('Первый экран deal do с каруселью сохраняет сетку шапки', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -8,16 +8,12 @@ test('Первый экран deal do соответствует сетке Figm
     ['[data-intro]', 0, 0, 1440, 800],
     ['[data-intro] header', 0, 0, 1440, 88],
     ['[aria-label="deal do"]', 64, 32, 104, 24],
-    ['h1', 347, 288, 746, 160],
-    ['#join a:first-child', 528, 552, 184, 48],
   ] as const) {
     expect(await page.locator(selector).boundingBox(), selector).toEqual({ x, y, width, height });
   }
-  const lineWidths = await page
-    .locator('h1 > span')
-    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().width));
-  expect(Math.abs(lineWidths[0] - 596)).toBeLessThan(3);
-  expect(Math.abs(lineWidths[1] - 746)).toBeLessThan(3);
+  const heading = await page.locator('h1').boundingBox();
+  const gallery = await page.locator('[data-cylinder]').boundingBox();
+  expect(heading!.x + heading!.width).toBeLessThan(gallery!.x);
   await expect(page.getByRole('heading', { name: 'Коллаборации начинаются здесь' })).toBeVisible();
   await expect(page.locator('#join a').last()).toHaveAttribute('href', '#business');
 });
@@ -33,34 +29,50 @@ test('Смена темы сохраняется после перезагруз
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('След за мышью остаётся позади текста и исчезает', async ({ page, isMobile }) => {
-  test.skip(isMobile);
+test('Карусель вращается только по выбору, выводит фото вперёд и замыкает круг', async ({ page }) => {
   await page.goto('/');
+  const cards = page.locator('[data-photo]');
+  const active = page.locator('[data-photo][aria-pressed=true]');
+  const waitTurn = async () =>
+    page.locator('[data-cylinder]').evaluate(async (root) => {
+      await Promise.all(root.getAnimations({ subtree: true }).map((a) => a.finished));
+    });
+  await expect(page.locator('[data-trail]')).toHaveCount(0);
   await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
-  await page.setViewportSize({ width: 1440, height: 800 });
-  for (const [x, y] of [
-    [208, 322],
-    [396, 266],
-    [584, 210],
-  ])
-    await page.mouse.move(x, y);
-  const trail = page.locator('[data-trail]');
-  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(3);
-  const card = trail.locator('img').nth(2);
-  await expect(card).toHaveCSS('border-radius', '24px');
-  expect(await card.boundingBox()).toEqual({ x: 494, y: 90, width: 180, height: 240 });
-  await expect(trail).toHaveCSS('z-index', '0');
-  await expect(trail).toHaveCSS('pointer-events', 'none');
-  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.mouse.move(90, 220);
+  await expect(active).toHaveAccessibleName('Цветочная мастерская');
+  const first = (await cards.first().boundingBox())!;
+  const side = (await cards.nth(1).boundingBox())!;
+  await cards.nth(1).click();
+  await expect(active).toHaveAccessibleName('Фитнес');
+  await waitTurn();
+  const next = (await cards.nth(1).boundingBox())!;
+  expect(next.width).toBeGreaterThan(side.width);
+  expect(next.x).toBeCloseTo(first.x, 0);
+  expect((await cards.first().boundingBox())!.width).toBeLessThan(first.width);
+  await page.getByLabel('Предыдущее фото').click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(active).toHaveAccessibleName('Барбершоп');
+  await page.getByLabel('Следующее фото').click();
+  await expect(active).toHaveAccessibleName('Цветочная мастерская');
+  await waitTurn();
+  const x = first.x + first.width / 2,
+    y = first.y + first.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 90, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(active).toHaveAccessibleName('Фитнес');
 });
 
-test('Ограничение движения отключает след и появление букв', async ({ page }) => {
+test('Ограничение движения отключает вращение и появление букв', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.mouse.move(230, 320);
   await expect(page.locator('h1 > span > span > span').first()).toHaveCSS('animation-name', 'none');
+  await page.getByLabel('Следующее фото').click();
+  await expect(page.locator('[data-photo]').nth(1)).toHaveAttribute('aria-pressed', 'true');
   expect(
-    await page.locator('[data-trail]').evaluate((el) => el.getAnimations({ subtree: true }).length),
+    await page.locator('[data-cylinder]').evaluate((el) => el.getAnimations({ subtree: true }).length),
   ).toBe(0);
 });
 
@@ -117,7 +129,7 @@ test('Первый экран без обрезки в промежуточны�
   for (const width of [320, 375, 640, 641, 768, 800, 1024, 1119, 1120, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     const outside = await page
-      .locator('h1 > span, header a:visible, #join a, [data-theme-toggle]')
+      .locator('h1 > span, [data-photo], header a:visible, #join a, [data-theme-toggle]')
       .evaluateAll((items) =>
         items
           .filter((item) => {

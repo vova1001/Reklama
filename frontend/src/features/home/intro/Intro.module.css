@@ -26,7 +26,7 @@
   opacity: 1;
 }
 .screen a,
-.screen button {
+.screen button:not([data-photo]) {
   cursor: pointer;
   transition:
     background-color var(--ease),
@@ -185,22 +185,58 @@
   gap: 16px;
   justify-content: center;
 }
-.trail {
-  z-index: 0;
-  position: absolute;
-  inset: 0;
-  margin: auto;
+.hero {
   max-width: var(--content-width);
-  pointer-events: none;
-  overflow: hidden;
+  margin: auto;
+  padding: 0 var(--gutter) 32px;
+  grid-template-columns: 49% 51%;
 }
-.trail img {
-  position: absolute;
-  opacity: 0;
-  width: min(180px, 20vw);
-  aspect-ratio: 3/4;
-  object-fit: cover;
-  border-radius: 24px;
+.offer {
+  text-align: left;
+  justify-self: start;
+  padding: 0;
+}
+.offer h1 {
+  width: auto;
+  font-size: min(6.1vw, 88px);
+  line-height: 0.96;
+}
+.line {
+  margin: 0;
+}
+.line:last-child .word:last-child {
+  display: block;
+  margin: 0;
+}
+.offer .pair {
+  justify-content: start;
+}
+@media (max-width: 940px) {
+  .hero {
+    grid-template-columns: 100%;
+    padding-block: 52px 60px;
+    gap: 32px;
+  }
+  .offer {
+    text-align: center;
+    justify-self: center;
+  }
+  .offer h1 {
+    font-size: 10vw;
+  }
+  .line {
+    margin: auto;
+  }
+  .line:last-child .word:last-child {
+    display: inline;
+    margin-left: 0.22em;
+  }
+  .offer .pair {
+    justify-content: center;
+  }
+  .offer p {
+    margin: 20px auto 24px;
+  }
 }
 @media (max-width: 1119px) {
   .header nav {
@@ -268,7 +304,7 @@
     max-width: 90vw;
   }
   .offer h1 {
-    font-size: 10.4vw;
+    font-size: 10vw;
   }
   .toggle,
   .burger {

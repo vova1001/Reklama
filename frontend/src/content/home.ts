@@ -9,7 +9,12 @@ export const NAV = [
 export const HERO = {
   title: ['Коллаборации', 'начинаются', 'здесь'],
   sub: ['находите партнёров, создавайте контент', 'и развивайте свои проекты'],
-  photos: ['cafe', 'barber', 'florist', 'fitness'],
+  photos: [
+    { file: 'florist', label: 'Цветочная мастерская' },
+    { file: 'fitness', label: 'Фитнес' },
+    { file: 'cafe', label: 'Кофейня' },
+    { file: 'barber', label: 'Барбершоп' },
+  ],
   nav: [['блогерам','#creators'],['брендам','#business'],['тарифы','#pricing'],['вопросы','#faq']],
 } as const;
 
