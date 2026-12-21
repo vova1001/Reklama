@@ -164,10 +164,28 @@
   color:#f5f3ef;
   --accent:var(--lime);
 }
-.brands .sample { width:40%; }
-.brands .actions { max-width:440px; }
+.brands { padding-bottom:40px; }
+.brands .label { margin-top:4px; }
+.brands .sample { width:min(42%,488px); padding:32px 24px 16px; }
+.brands .sample > div { min-height:72px; }
+.brands .sample > div > span { font:12px/16px var(--mono); }
+.brands .sample strong { display:block; font:600 20px/24px Inter,sans-serif; }
+.brands .sample small { min-width:116px; padding:0; text-align:center; line-height:36px; font-size:14px; }
+.brands .actions { display:grid; grid-template-columns:minmax(0,240fr) minmax(0,184fr); max-width:440px; }
+.brands .actions a { padding-inline:4px; }
 .tiles { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:64px; }
-.brands article { border:1px solid #fff2; background:#ffffff16; min-height:160px; padding:24px; border-radius:24px; }
+.brands article { min-height:160px; padding:24px; border-radius:24px; }
+.brands article, .brands .sample { position:relative; isolation:isolate; background:transparent; }
+.brands article::before, .brands .sample::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:#ffffff16;
+  border:1px solid #fff2;
+  border-radius:inherit;
+}
+.brands .sample::before { background:white; }
 .tiles h3 { font-size:20px; }
 .landing .pricing { display:none; }
 .landing .pricing:target { display:block; }
@@ -202,6 +220,9 @@
   .questions details[open] > p { animation:lift .32s ease-out; }
   @media (hover:hover) {
     .landing article:hover { transform:scale(1.025); }
+    .brands article:hover { transform:none; }
+    .brands article::before, .brands .sample::before { transition:inset 220ms ease; }
+    .brands article:hover::before, .brands .sample:hover::before { inset:-3px -5px; }
     .creators > article { transition:margin 220ms ease, min-height 220ms ease, padding 220ms ease; }
     .creators > article:hover { transform:none; margin:-3px -5px; }
     .creators > .feed:hover { margin-block:-8px; min-height:calc(var(--feed-height) + 16px); }
@@ -254,6 +275,10 @@
   .actions a, .switch button { padding:0 8px; min-width:0; flex:1; }
 
   .sample > div { padding:8px; }
+  .brands .sample { padding:20px 12px 12px; }
+  .brands .sample strong { font-size:16px; }
+  .brands .sample small { min-width:76px; font-size:11px; }
+  .brands .actions { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .landing small { font-size:10px; padding:6px; }
   .questions summary { font-size:17px; }
   .heading { overflow-wrap:anywhere; }

@@ -1,8 +1,8 @@
 import Heading from './Heading';
 import s from './Landing.module.css';
 
-function Cards({ items, animate = false }: { items: string[][]; animate?: boolean }) {
-  return items.map(([name, text]) => <article key={name}>{animate ? <Heading level={3} title={name} /> : <h3>{name}</h3>}<p>{text}</p></article>);
+function Cards({ items }: { items: string[][] }) {
+  return items.map(([name, text]) => <article key={name}><Heading level={3} title={name} /><p>{text}</p></article>);
 }
 
 export function Creators() {
@@ -24,7 +24,7 @@ export function Creators() {
           <p>ищите задачи по городу или формату, открытые задания можно взять сразу, для остальных нужен отклик</p>
           <div className={s.actions}><a href="/creators/new">Создать профиль</a><a href="#creator-pricing">Тарифы</a></div>
         </article>
-        <Cards animate items={[
+        <Cards items={[
           ['Безопасная сделка','оплата резервируется до старта и приходит после публикации'],
           ['Оплата за просмотры','получайте оплату, когда публикация наберет оговоренное число просмотров'],
           ['Рейтинг и отзывы','каждая завершенная коллаборация поднимает вас выше в поиске'],
@@ -46,8 +46,8 @@ export function Brands() {
             <div className={s.actions}><a href="/tasks/new">Разместить задачу</a><a href="#pricing">Тарифы</a></div>
           </div>
           <div className={s.sample} aria-hidden="true">
-            <h3>Отклики на задачу</h3>
-            <div><span>Анна М.<br />уход &amp; красота</span><small>Открыть</small></div>
+            <Heading level={3} title="Отклики на задачу" />
+            <div><span><strong>Анна М.</strong>уход &amp; красота</span><small>Открыть</small></div>
           </div>
         </div>
         <div className={s.tiles}>
