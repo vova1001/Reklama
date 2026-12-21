@@ -110,3 +110,24 @@ test('Первый экран без обрезки в промежуточны�
     expect(outside, String(width)).toEqual([]);
   }
 });
+
+test('Навигация по центру макета и не перекрывает кнопки на узком экране', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const menu = page.locator('[data-home-menu]');
+  for (const width of [1440, 1366, 1280, 1200, 1152, 1120, 1119, 768, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width < 1120) {
+      await expect(menu).toBeHidden();
+      await expect(page.locator('[data-home-burger]')).toBeVisible();
+      continue;
+    }
+    const nav = (await menu.boundingBox())!;
+    const logo = (await page.locator('header a[aria-label="deal do"]').boundingBox())!;
+    const login = (await page.locator('[data-login]').boundingBox())!;
+    expect(nav.x).toBeGreaterThanOrEqual(logo.x + logo.width + 24);
+    expect(login.x - nav.x - nav.width).toBeGreaterThanOrEqual(23.99);
+    expect(nav.y + nav.height / 2).toBeCloseTo(login.y + login.height / 2, 0);
+    if (width === 1440) expect(nav.x + nav.width / 2).toBeCloseTo(720, 0);
+  }
+});
