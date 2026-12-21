@@ -4,12 +4,26 @@ import { type CSSProperties, useRef, useState } from 'react';
 import { HERO } from '../../../content/home';
 import styles from './PhotoCylinder.module.css';
 
-const photos = HERO.photos;
-const count = photos.length;
-const wrap = (index: number) => ((index % count) + count) % count;
+const [florist, fitness, cafe, barber] = HERO.photos;
+const groups = [
+  [barber, fitness, cafe],
+  [cafe, florist],
+  [fitness, cafe, barber, florist],
+];
 
 export default function PhotoCylinder() {
-  // Keep the accumulated turn so wrapping from the last photo never spins backwards.
+  return (
+    <div className={styles.gallery} data-cylinder>
+      {groups.map((photos, index) => (
+        <PhotoGroup key={index} photos={photos} number={index + 1} />
+      ))}
+    </div>
+  );
+}
+
+function PhotoGroup({ photos, number }: { photos: readonly (typeof HERO.photos)[number][]; number: number }) {
+  const count = photos.length;
+  const wrap = (index: number) => ((index % count) + count) % count;
   const [turn, setTurn] = useState(0);
   const selected = wrap(turn);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -24,10 +38,10 @@ export default function PhotoCylinder() {
 
   return (
     <section
-      className={styles.gallery}
-      aria-label="Фотографии"
+      className={styles.group}
+      aria-label={'Группа карточек ' + number}
       aria-roledescription="карусель"
-      data-cylinder
+      data-group={number}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
@@ -56,26 +70,26 @@ export default function PhotoCylinder() {
           }
         }}
       >
-        {photos.map(({ file, label }, i) => {
+
+        {photos.map(({ label, file }, i) => {
           const angle = ((i - turn) * 360) / count;
-          const side = Math.sin((angle * Math.PI) / 180);
           const active = selected === i;
           return (
             <button
               type="button"
-              key={file}
+              key={label}
               data-photo
               className={styles.photo}
               style={{
                 '--deal-turn': angle + 'deg',
-                '--deal-face': -angle - side * 24 + 'deg',
               } as CSSProperties}
               aria-pressed={active}
               aria-label={label}
               tabIndex={active ? 0 : -1}
               onClick={(event) => {
                 if (event.detail && swiped.current) return;
-                choose(i);
+                if (active) setTurn((t) => t + 1);
+                else choose(i);
               }}
             >
               <img src={'/img/' + file + '-564.webp'} alt="" draggable={false} width="564" height="800" />
@@ -83,17 +97,7 @@ export default function PhotoCylinder() {
           );
         })}
       </div>
-      <div className={styles.controls}>
-        <button type="button" aria-label="Предыдущее фото" onClick={() => setTurn((t) => t - 1)}>
-          ←
-        </button>
-        <span aria-live="polite" aria-atomic="true">
-          {String(selected + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
-        </span>
-        <button type="button" aria-label="Следующее фото" onClick={() => setTurn((t) => t + 1)}>
-          →
-        </button>
-      </div>
+
     </section>
   );
 }

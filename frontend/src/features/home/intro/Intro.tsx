@@ -8,7 +8,7 @@ import styles from './Intro.module.css';
 
 export default async function Intro() {
   const [me, jar] = await Promise.all([currentUser(), cookies()]);
-  const dark = jar.get('deal-theme')?.value === 'dark';
+  const dark = (jar.get('deal-theme')?.value ?? 'dark') === 'dark';
   return (
     <IntroHeader initialDark={dark} account={me ? shortName(me.user) : null}>
       <section aria-labelledby="deal-heading" className={styles.hero}>

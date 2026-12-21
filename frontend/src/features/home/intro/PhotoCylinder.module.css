@@ -3,82 +3,100 @@
   inherits: false;
   initial-value: 0deg;
 }
-@property --deal-face {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
 .gallery {
-  width: 100%;
-  max-width: 700px;
-  min-width: 0;
-  container-type: inline-size;
-  align-self: center;
+  position: absolute;
+  inset: 0;
+  --card: min(12.4vw, 22svh, 176px);
 }
-.stage {
-  --radius: 32cqw;
-  height: 75cqw;
-  display: grid;
-  place-items: center;
-  transform-style: preserve-3d;
-  perspective: 154cqw;
+.group {
+  position: absolute;
+  width: var(--card);
+  aspect-ratio: 4/5;
+  transform: translate(-50%, -50%);
+}
+.group {
+  --x: 0%;
+  --y: 0%;
+  --tilt: -34%;
+  --radius: 90%;
   touch-action: pan-y pinch-zoom;
   user-select: none;
 }
-.photo {
-  grid-area: 1/1;
-  width: 36cqw;
-  aspect-ratio: 3/4;
-  border-radius: 4cqw;
-  cursor: pointer;
-  transform: rotateY(var(--deal-turn)) translateZ(var(--radius)) rotateY(var(--deal-face));
-  transition:
-    --deal-turn 720ms cubic-bezier(0.22, 0.72, 0.18, 1),
-    --deal-face 720ms cubic-bezier(0.22, 0.72, 0.18, 1);
-  box-shadow: 0 2cqw 4cqw #20133624;
-  background: var(--surface);
+.group[data-group='1'] {
+  left: 19.5%;
+  top: 21%;
+  --radius: 78%;
+  --y: -17%;
+  --tilt: -22%;
 }
+.group[data-group='2'] {
+  left: 91%;
+  top: 29%;
+  width: calc(.82 * var(--card));
+  --x: 20%;
+  --y: 35%;
+  --radius: 25%;
+  --tilt: -10%;
+}
+.group[data-group='3'] {
+  left: 71%;
+  top: 78%;
+  --x: 53%;
+  --radius: 82%;
+  --tilt: -7%;
+  --y: 6%;
+  --bend: 29%;
+}
+.photo {
+  border-radius: clamp(8px, 1.1vw, 16px);
+  border: 1px solid #ffffff50;
+  box-shadow: 0 12px 30px #0002;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  --depth: cos(var(--deal-turn));
+  --side: sin(var(--deal-turn));
+  transform: translate(
+    calc(var(--x) * var(--depth) + var(--radius) * var(--side) - var(--bend, 0%) * cos(2 * var(--deal-turn))),
+    calc(var(--y) * var(--depth) + var(--tilt) * var(--side))
+  ) scale(calc(1 - var(--shrink, .25) + var(--shrink, .25) * var(--depth) + var(--bias, 0) * var(--side)));
+  z-index: calc(10 + 9 * var(--depth));
+  transition: --deal-turn 680ms cubic-bezier(.35,.03,.24,1);
+  cursor: pointer;
+  background: linear-gradient(135deg, #998bef, #e0a6ee);
+}
+.group[data-group='1'] .photo:nth-child(2),
+.group[data-group='3'] .photo:nth-child(3) {
+  background: linear-gradient(140deg, #e1ef79, #79882b);
+}
+.group[data-group='1'] .photo:last-child {
+  background: linear-gradient(135deg, #b0bfff, #838ce7);
+}
+.group[data-group='2'] .photo {
+  --shrink: .12;
+  background: linear-gradient(140deg, #ffdbfa, #d38edf);
+}
+.group[data-group='2'] .photo:first-child { background: linear-gradient(135deg, #b0bfff, #838ce7); }
+.group[data-group='3'] .photo { --bias: .13; }
+.group[data-group='3'] .photo:first-child { background: linear-gradient(140deg, #133730, #030c10); }
+.group[data-group='3'] .photo:nth-child(2) { background: linear-gradient(140deg, #d2b9ff, #948bec); }
+.group[data-group='3'] .photo:last-child { background: linear-gradient(140deg, #9055c4, #d593ee); }
 .photo img {
+  pointer-events: none;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: inherit;
-  pointer-events: none;
-  transition: opacity 480ms ease;
-  opacity: 0.64;
+  opacity: calc(.78 + .22 * var(--depth));
 }
-.photo[aria-pressed='true'] img,
-.photo:hover img {
-  opacity: 1;
-}
-.photo[aria-pressed='true'] {
-  cursor: default;
-}
-.controls {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 22px;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.controls button {
-  border-radius: 50%;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  width: 46px;
-  height: 46px;
-  font:
-    24px/1 Inter,
-    sans-serif;
-}
-.controls button:hover {
-  color: var(--on-accent);
-  background: var(--accent);
+@media (max-width: 760px) {
+  .gallery { --card: min(18vw, 100px); }
+  .group[data-group='1'] { left: 25%; top: 16%; }
+  .group[data-group='2'] { left: 77%; top: 16%; }
+  .group[data-group='3'] { left: 50%; top: 82%; }
+
 }
 @media (prefers-reduced-motion: reduce) {
-  .photo,
-  .photo img {
-    transition: none !important;
-  }
+  .photo { transition: none; }
 }
