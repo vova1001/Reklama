@@ -1,19 +1,11 @@
 import { publicMetadata } from '../server/metadata';
 import Intro from '../features/home/intro/Intro';
-import How from '../features/home/How';
-import Head from '../features/home/Head';
-import Plans from '../features/home/Plans';
-import Topics from '../features/home/Topics';
-import Why from '../features/home/Why';
-import ZoneHead from '../features/home/ZoneHead';
-import ZoneNav from '../features/home/ZoneNav';
-import Promo from '../features/home/Promo';
-import AutHow from '../features/home/AutHow';
-import AutFeatures from '../features/home/AutFeatures';
-import Faq from '../features/home/Faq';
-import Footer from '../features/home/Footer';
 import { getHome } from '../lib/api';
-import { BIZ, AUT } from '../content/home';
+import Formats from '../features/home/Formats';
+import Steps from '../features/home/Steps';
+import { Creators, Brands } from '../features/home/Audiences';
+import { Questions, Closing } from '../features/home/Closing';
+import s from '../features/home/Landing.module.css';
 
 export const dynamic = 'force-dynamic';
 export function generateMetadata() {
@@ -27,45 +19,34 @@ export default async function HomePage() {
   const home = await getHome();
   return (
     <>
-      <ZoneNav />
       <Intro />
-      <main>
-        <Why />
-        <section className="zone light biz-zone" id="business" data-zone="business" aria-label="Для бизнеса">
-          <div className="w">
-            <ZoneHead icon="store" eyebrow={BIZ.eyebrow} title={BIZ.title} lead={BIZ.lead} />
-            <How />
-            <Promo />
-            <div className="blk biz" id="pricing">
-              <Head level={3} title="Тарифы для бизнеса" />
-              <Plans plans={home.businessPlans} />
+      <main className={s.landing}>
+        <Formats />
+        <Steps />
+        <Creators />
+        <Brands />
+        {([['pricing', home.businessPlans, 'Тарифы для брендов'], ['creator-pricing', home.creatorPlans, 'Тарифы для блогеров']] as const).map(([id, plans, title]) => (
+          <section className={s.pricing} key={id} id={id}>
+            <a href={id === 'pricing' ? '#business' : '#creators'}>Закрыть ×</a>
+            <h2>{title}</h2>
+            <div className={s.tiles}>
+              {plans.map(plan => <article key={plan.slug}>
+                <h3>{plan.name}</h3>
+                <p>{plan.subtitle}</p>
+                <strong>{plan.priceText}</strong>
+                <ul>{plan.features.map(f => <li key={f}>{f}</li>)}</ul>
+                <a href={`/pricing?for=${plan.audience}&plan=${plan.slug}`}>{plan.cta}</a>
+              </article>)}
             </div>
-          </div>
-        </section>
-        <section
-          className="zone on-dark sheet aut-zone"
-          id="creators"
-          data-zone="creators"
-          aria-label="Для авторов"
-        >
-          <div className="w">
-            <ZoneHead icon="video" eyebrow={AUT.eyebrow} title={AUT.title} lead={AUT.lead} />
-            <AutHow />
-            <AutFeatures />
-            <div className="blk aut" id="creator-pricing">
-              <Head level={3} title="Тарифы для авторов" />
-              <Plans plans={home.creatorPlans} dark />
-            </div>
-          </div>
-        </section>
-        <section className="zone light sheet">
-          <div className="w">
-            <Topics categories={home.categories} />
-            <Faq faq={home.faq} />
-          </div>
-        </section>
+          </section>
+        ))}
+        <Questions faq={home.faq} />
+        <details className={s.topics}>
+          <summary>Темы заданий</summary>
+          {home.categories.map(c => <a key={c.slug} href={`/tasks?topic=${c.slug}`}>{c.title}</a>)}
+        </details>
+        <Closing />
       </main>
-      <Footer categories={home.categories} />
     </>
   );
 }
