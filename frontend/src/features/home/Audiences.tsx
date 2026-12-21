@@ -1,8 +1,8 @@
 import Heading from './Heading';
 import s from './Landing.module.css';
 
-function Cards({ items }: { items: string[][] }) {
-  return items.map(([name, text]) => <article key={name}><h3>{name}</h3><p>{text}</p></article>);
+function Cards({ items, animate = false }: { items: string[][]; animate?: boolean }) {
+  return items.map(([name, text]) => <article key={name}>{animate ? <Heading level={3} title={name} /> : <h3>{name}</h3>}<p>{text}</p></article>);
 }
 
 export function Creators() {
@@ -20,11 +20,11 @@ export function Creators() {
             <div>обзор продукта<small>Бартер</small></div>
             <div>видео для бренда<small>Интеграция</small></div>
           </div>
-          <h3>Заказы от брендов<br />в одной ленте</h3>
+          <Heading level={3} title="Заказы от брендов" accent="в одной ленте" />
           <p>ищите задачи по городу или формату, открытые задания можно взять сразу, для остальных нужен отклик</p>
           <div className={s.actions}><a href="/creators/new">Создать профиль</a><a href="#creator-pricing">Тарифы</a></div>
         </article>
-        <Cards items={[
+        <Cards animate items={[
           ['Безопасная сделка','оплата резервируется до старта и приходит после публикации'],
           ['Оплата за просмотры','получайте оплату, когда публикация наберет оговоренное число просмотров'],
           ['Рейтинг и отзывы','каждая завершенная коллаборация поднимает вас выше в поиске'],
