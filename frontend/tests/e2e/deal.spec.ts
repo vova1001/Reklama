@@ -33,37 +33,18 @@ test('Смена темы сохраняется после перезагруз
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('След за мышью остаётся позади текста и исчезает', async ({ page, isMobile }) => {
-  test.skip(isMobile);
+test('Первый экран без фотографий за указателем', async ({page}) => {
   await page.goto('/');
-  await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
-  await page.setViewportSize({ width: 1440, height: 800 });
-  for (const [x, y] of [
-    [208, 322],
-    [396, 266],
-    [584, 210],
-  ])
-    await page.mouse.move(x, y);
-  const trail = page.locator('[data-trail]');
-  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(3);
-  const card = trail.locator('img').nth(2);
-  await expect(card).toHaveCSS('border-radius', '24px');
-  expect(await card.boundingBox()).toEqual({ x: 494, y: 90, width: 180, height: 240 });
-  await expect(trail).toHaveCSS('z-index', '0');
-  await expect(trail).toHaveCSS('pointer-events', 'none');
-  await expect.poll(() => trail.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.mouse.move(100,300);
+  await page.mouse.move(650,350,{steps:10});
+  await expect(page.locator('[data-trail], [data-cylinder], [data-intro] section img')).toHaveCount(0);
 });
 
-test('Ограничение движения отключает след и появление букв', async ({ page }) => {
+test('Ограничение движения отключает появление букв', async ({page}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.mouse.move(230, 320);
-  await expect(page.locator('h1 > span > span > span').first()).toHaveCSS('animation-name', 'none');
-  expect(
-    await page.locator('[data-trail]').evaluate((el) => el.getAnimations({ subtree: true }).length),
-  ).toBe(0);
+  await expect(page.locator('h1 > span > span > span').first()).toHaveCSS('animation-name','none');
 });
-
 test('Эффекты кнопок, меню и заголовка', async ({ page, isMobile }) => {
   test.skip(isMobile);
   await page.setViewportSize({ width: 1440, height: 800 });

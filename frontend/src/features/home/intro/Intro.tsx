@@ -3,7 +3,6 @@ import { currentUser } from '../../../server/session';
 import { shortName } from '../../../lib/auth';
 import { HERO } from '../../../content/home';
 import IntroHeader from './IntroHeader';
-import PhotoTrail from './PhotoTrail';
 import styles from './Intro.module.css';
 
 export default async function Intro() {
@@ -12,7 +11,6 @@ export default async function Intro() {
   return (
     <IntroHeader initialDark={dark} account={me ? shortName(me.user) : null}>
       <section aria-labelledby="deal-heading" className={styles.hero}>
-        <PhotoTrail photos={HERO.photos} />
         <div className={styles.offer}>
           <h1 id="deal-heading" aria-label={HERO.title.join(' ')}>
             <span className={styles.line}>

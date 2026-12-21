@@ -32,7 +32,6 @@ test('главная открывается, все блоки на месте, 
   await expect(page.locator('.af-list .t-free')).toHaveCount(3);
   await expect(page.locator('.flow3 [data-node]')).toHaveCount(3);
   await expect(page.locator('.flow3 .seg')).toHaveCount(2);
-  await expect(page.locator('[data-trail] img')).toHaveCount(4);
   await expect(page.locator('.st')).toHaveCount(4);
   // прокрутка до конца — подгружаются фото, проявляются блоки
   await page.evaluate(async () => {

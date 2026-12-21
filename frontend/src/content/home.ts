@@ -9,7 +9,6 @@ export const NAV = [
 export const HERO = {
   title: ['Коллаборации', 'начинаются', 'здесь'],
   sub: ['находите партнёров, создавайте контент', 'и развивайте свои проекты'],
-  photos: ['cafe', 'barber', 'florist', 'fitness'],
   nav: [['блогерам','#creators'],['брендам','#business'],['тарифы','#pricing'],['вопросы','#faq']],
 } as const;
 
