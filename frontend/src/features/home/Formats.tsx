@@ -16,7 +16,10 @@ export default function Formats() {
       </div>
       <div className={s.stack}>
         {formats.map(([title, copy]) => (
-          <article key={title}><h3>{title}</h3><p>{copy}</p></article>
+          <article key={title}>
+            <Heading level={3} title={title} />
+            <p>{copy}</p>
+          </article>
         ))}
       </div>
     </section>

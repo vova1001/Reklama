@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import s from './Landing.module.css';
 
-export default function Heading({ title, accent }: { title: string; accent: string }) {
+export default function Heading({ title, accent, level = 2 }: { title: string; accent?: string; level?: 2 | 3 }) {
+  const Tag = level === 3 ? 'h3' : 'h2';
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, show] = useState(false);
   useEffect(() => {
@@ -23,8 +24,9 @@ export default function Heading({ title, accent }: { title: string; accent: stri
     ));
   }
   return (
-    <h2 className={s.heading} ref={ref} data-shown={shown} aria-label={title + ' ' + accent}>
-      {letters(title, 0)}<br /><em>{letters(accent, title.length)}</em>
-    </h2>
+    <Tag className={s.heading} ref={ref} data-shown={shown} aria-label={accent ? title + ' ' + accent : title}>
+      {letters(title, 0)}
+      {accent && <><br /><em>{letters(accent, title.length)}</em></>}
+    </Tag>
   );
 }

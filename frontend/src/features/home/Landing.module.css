@@ -54,11 +54,20 @@
 .formats > div:first-child p { max-width: 49ch; margin-top: 24px; }
 .stack { display: grid; gap: 16px; }
 .stack article { min-height: 160px; padding: 22px 32px; }
-.stack p { max-width: 47ch; }
+.stack p { max-width: 38.5ch; }
+.stack article:nth-child(2) p { max-width: 47ch; }
 .stack article:first-child { background: var(--accent); color: var(--on-accent); }
 .stack article:last-child { background: #d9f19c; color: #282725; }
 .landing .track { padding: 0; }
-.pin { background: radial-gradient(ellipse 26% 48% at 6% 34%,#9f87ffbf,transparent); }
+.pin { position: relative; isolation: isolate; }
+.pin::before {
+  content: '';
+  position: absolute;
+  inset: -96px 0 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(ellipse 26% 340px at 6% 340px, #9f87ffbf, transparent);
+}
 .steps { padding: 64px var(--gutter); row-gap: 40px; }
 .switch, .actions { display: flex; align-items: center; gap: 16px; }
 .switch { justify-self: end; align-self: start; border-radius: 40px; padding: 4px; background: var(--panel); gap: 0; }
@@ -185,6 +194,6 @@
   .landing small { font-size:10px; padding:6px; }
   .questions summary { font-size:17px; }
   .heading { overflow-wrap:anywhere; }
-  .landing .heading { font-size:clamp(23px,6.6vw,32px); }
+  .landing h2.heading { font-size:clamp(23px,6.6vw,32px); }
   .landing footer { overflow-wrap:anywhere; }
 }
