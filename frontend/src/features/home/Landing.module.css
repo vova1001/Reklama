@@ -160,10 +160,22 @@
   @media (hover:hover) {
     .landing article:hover { transform:scale(1.025); }
   }
-  @media (min-width:961px) and (min-height:740px) {
-    .landing .track { height:250svh; }
-    .pin { position:sticky; top:0; min-height:100svh; display:grid; align-items:center; }
+  .track::after {
+    content: '';
+    display: block;
+    height: max(900px, 150svh);
   }
+  .pin {
+    position: sticky;
+    top: 0;
+    min-height: 100svh;
+    display: grid;
+    align-items: center;
+    overflow-anchor: none;
+  }
+}
+@media (max-height: 740px) {
+  .steps { padding-block: 20px; row-gap: 16px; }
 }
 @media (max-width:1100px) {
   .creators, .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -196,4 +208,34 @@
   .heading { overflow-wrap:anywhere; }
   .landing h2.heading { font-size:clamp(23px,6.6vw,32px); }
   .landing footer { overflow-wrap:anywhere; }
+}
+
+@media (max-width: 960px) {
+  .steps { padding-block: 20px; row-gap: 14px; }
+  .stepText p { min-height: 60px; }
+}
+@media (max-width: 960px) and (max-height: 740px) {
+  .steps { padding-block: 10px; row-gap: 8px; }
+  .steps .demo { min-height: 270px; padding: 12px; gap: 8px; }
+  .steps .demo > div { min-height: 36px; padding: 6px 10px; }
+  .steps .demo > span { min-height: 36px; }
+  .stepText strong { font-size: 36px; margin: 0 0 4px; }
+  .stepText p { margin-top: 6px; }
+}
+@media (min-width: 560px) and (max-height: 640px) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    padding-block: 10px;
+  }
+  .steps h2.heading { font-size: clamp(18px, 3vw, 30px); }
+  .steps h3 { font-size: 19px; }
+  .steps .switch { justify-self: end; width: min(100%, 312px); }
+  .steps .switch button { min-width: 0; flex: 1; padding: 0 6px; }
+  .steps .demo { min-height: 232px; padding: 12px; gap: 6px; }
+  .steps .demo > div, .steps .demo > span { min-height: 32px; padding: 4px 8px; }
+  .steps small { padding: 4px 6px; font-size: 10px; }
+  .steps .stepText strong { font-size: 44px; margin: 0 0 6px; }
+  .steps .stepText p { margin-top: 8px; }
+  .steps .demo, .steps .demo > span, .steps .stepText p, .steps .switch button { font-size: 13px; }
 }

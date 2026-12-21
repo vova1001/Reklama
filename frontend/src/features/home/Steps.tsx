@@ -23,31 +23,58 @@ export default function Steps() {
   const [role, setRole] = useState(0);
   const [index, setIndex] = useState(0);
   const [name, description, title, rows, action] = flows[role][index];
+  const pin = useRef<HTMLDivElement>(null);
+  const last = flows[role].length - 1;
+
+  function stickyTop(panel: HTMLElement) {
+    const controls = panel.querySelector<HTMLElement>('[aria-pressed]')!;
+    const limit = panel.getBoundingClientRect().top - controls.getBoundingClientRect().top + 4;
+    return Math.max(limit, Math.min(0, window.innerHeight - panel.offsetHeight));
+  }
+
+  function range() {
+    const track = root.current!;
+    const panel = pin.current!;
+    const distance = track.offsetHeight - panel.offsetHeight;
+    const inset = parseFloat(panel.style.top) || 0;
+    return { distance, offset: track.getBoundingClientRect().top - inset };
+  }
+
   useEffect(() => {
-    const el = root.current!;
+    const panel = pin.current!;
     function sync() {
-      const travel = el.offsetHeight - window.innerHeight;
-      if (travel <= 0) return;
-      const progress = -el.getBoundingClientRect().top / travel;
-      setIndex(Math.max(0, Math.min(3, Math.round(progress * 3))));
+      const { distance, offset } = range();
+      if (distance <= 0) return;
+      const progress = Math.max(0, Math.min(1, -offset / distance));
+      setIndex(Math.round(progress * last));
     }
-    sync();
-    window.addEventListener('scroll', sync, {passive:true});
-    window.addEventListener('resize', sync);
+    function measure() {
+      panel.style.top = stickyTop(panel) + 'px';
+      sync();
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(root.current!);
+    observer.observe(panel);
+    measure();
+    window.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', measure);
     return () => {
+      observer.disconnect();
       window.removeEventListener('scroll', sync);
-      window.removeEventListener('resize', sync);
+      window.removeEventListener('resize', measure);
     };
-  }, []);
+  }, [last]);
+
   function go(next: number) {
-    const el = root.current!;
-    const travel = el.offsetHeight - window.innerHeight;
-    if (travel > 0) window.scrollTo({top: window.scrollY + el.getBoundingClientRect().top + travel * next / 3, behavior:'instant'});
+    const { distance, offset } = range();
+    if (distance > 0) {
+      window.scrollTo({ top: window.scrollY + offset + distance * next / last, behavior: 'instant' });
+    }
     setIndex(next);
   }
   return (
     <section ref={root} id="steps" className={s.track}>
-      <div className={s.pin}>
+      <div ref={pin} className={s.pin}>
         <div className={s.steps}>
           <Heading title="У каждой коллаборации" accent="есть точка старта" />
           <div className={s.switch}>
@@ -57,7 +84,7 @@ export default function Steps() {
           </div>
           <div className={s.stepText}>
             <button disabled={!index} aria-label="Предыдущий шаг" onClick={() => go(index - 1)}>←</button>
-            <button disabled={index === 3} aria-label="Следующий шаг" onClick={() => go(index + 1)}>→</button>
+            <button disabled={index === last} aria-label="Следующий шаг" onClick={() => go(index + 1)}>→</button>
             <div aria-live="polite">
               <strong>0{index + 1}</strong><h3>{name}</h3><p>{description}</p>
             </div>
