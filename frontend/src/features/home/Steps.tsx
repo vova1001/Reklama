@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useHomeAudience } from './HomeAudience';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -97,7 +98,8 @@ const flows: Step[][] = [
 
 export default function Steps() {
   const root = useRef<HTMLElement>(null);
-  const [role, setRole] = useState(0);
+  const audience = useHomeAudience();
+  const role = audience === 'business' ? 1 : 0;
   const [index, setIndex] = useState(0);
   const step = flows[role][index];
   const [name, description] = step;
@@ -140,10 +142,11 @@ export default function Steps() {
     return () => enter.cancel();
   }, [displayed]);
   const pin = useRef<HTMLDivElement>(null);
+  const audienceIndicator = useRef<HTMLDivElement>(null);
   const last = flows[role].length - 1;
 
   function stickyTop(panel: HTMLElement) {
-    const controls = panel.querySelector<HTMLElement>('[aria-pressed]')!;
+    const controls = audienceIndicator.current!;
     const limit = panel.getBoundingClientRect().top - controls.getBoundingClientRect().top + 4;
     return Math.max(limit, Math.min(0, window.innerHeight - panel.offsetHeight));
   }
@@ -160,12 +163,12 @@ export default function Steps() {
     const panel = pin.current!;
     function sync() {
       const { distance, offset } = range();
-      if (distance <= 0) return;
+      if (distance <= 0 || !usesScrollSteps()) return;
       const progress = Math.max(0, Math.min(1, -offset / distance));
       setIndex(Math.round(progress * last));
     }
     function measure() {
-      panel.style.top = stickyTop(panel) + 'px';
+      panel.style.top = usesScrollSteps() ? stickyTop(panel) + 'px' : '';
       sync();
     }
     const observer = new ResizeObserver(measure);
@@ -181,9 +184,17 @@ export default function Steps() {
     };
   }, [last]);
 
+  function usesScrollSteps() {
+    return matchMedia('(min-width: 961px) and (prefers-reduced-motion: no-preference)').matches;
+  }
+
+  useLayoutEffect(() => {
+    if (!usesScrollSteps()) setIndex(0);
+  }, [role]);
+
   function go(next: number) {
     const { distance, offset } = range();
-    if (distance > 0) {
+    if (distance > 0 && usesScrollSteps()) {
       window.scrollTo({ top: window.scrollY + offset + distance * next / last, behavior: 'instant' });
     }
     setIndex(next);
@@ -193,9 +204,9 @@ export default function Steps() {
       <div ref={pin} className={s.pin}>
         <div className={s.steps}>
           <Heading title="У каждой коллаборации" accent="есть точка старта" />
-          <div className={s.switch}>
+          <div ref={audienceIndicator} className={s.switch} role="group" aria-label="Аудитория примера">
             {['Блогерам','Брендам'].map((label,i) => (
-              <button key={label} aria-pressed={i === role} onClick={() => setRole(i)}>{label}</button>
+              <span key={label} aria-current={i === role ? true : undefined}>{label}</span>
             ))}
           </div>
           <div className={s.stepText}>

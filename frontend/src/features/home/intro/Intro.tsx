@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { currentUser } from '../../../server/session';
 import { shortName } from '../../../lib/auth';
 import { HERO } from '../../../content/home';
+import { AudienceLink } from '../HomeAudience';
 import IntroHeader from './IntroHeader';
 import styles from './Intro.module.css';
 
@@ -27,8 +28,8 @@ export default async function Intro() {
             {HERO.sub[1]}
           </p>
           <div className={styles.pair} id="join">
-            <a href="#creators">Я блогер</a>
-            <a href="#business">Я бренд</a>
+            <AudienceLink audience="creator" href="#creators">Я блогер</AudienceLink>
+            <AudienceLink audience="business" href="#business">Я бренд</AudienceLink>
           </div>
         </div>
       </section>

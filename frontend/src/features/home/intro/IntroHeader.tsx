@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { HERO } from '../../../content/home';
+import { HomeNavLink } from '../HomeAudience';
 import styles from './Intro.module.css';
 
 export default function IntroHeader({
@@ -104,9 +105,7 @@ export default function IntroHeader({
           onClick={() => setOpen(false)}
         >
           {HERO.nav.map(([label, href]) => (
-            <a key={href} href={href}>
-              {label}
-            </a>
+            <HomeNavLink key={href} href={href}>{label}</HomeNavLink>
           ))}
           <a className={styles.joinMobile} href="#join">
             Присоединиться

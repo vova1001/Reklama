@@ -1,6 +1,9 @@
 import { publicMetadata } from '../server/metadata';
 import Intro from '../features/home/intro/Intro';
 import { getHome } from '../lib/api';
+import Heading from '../features/home/Heading';
+import type { Plan } from '../lib/api';
+import HomeAudience, { AudienceContent } from '../features/home/HomeAudience';
 import Formats from '../features/home/Formats';
 import Steps from '../features/home/Steps';
 import { Creators, Brands } from '../features/home/Audiences';
@@ -18,35 +21,41 @@ export function generateMetadata() {
 export default async function HomePage() {
   const home = await getHome();
   return (
-    <>
+    <HomeAudience>
       <Intro />
       <main className={s.landing}>
         <Formats />
         <Steps />
-        <Creators />
-        <Brands />
-        {([['pricing', home.businessPlans, 'Тарифы для брендов'], ['creator-pricing', home.creatorPlans, 'Тарифы для блогеров']] as const).map(([id, plans, title]) => (
-          <section className={s.pricing} key={id} id={id}>
-            <a href={id === 'pricing' ? '#business' : '#creators'}>Закрыть ×</a>
-            <h2>{title}</h2>
-            <div className={s.tiles}>
-              {plans.map(plan => <article key={plan.slug}>
-                <h3>{plan.name}</h3>
-                <p>{plan.subtitle}</p>
-                <strong>{plan.priceText}</strong>
-                <ul>{plan.features.map(f => <li key={f}>{f}</li>)}</ul>
-                <a href={`/pricing?for=${plan.audience}&plan=${plan.slug}`}>{plan.cta}</a>
-              </article>)}
-            </div>
-          </section>
-        ))}
-        <Questions faq={home.faq} />
-        <details className={s.topics}>
-          <summary>Темы заданий</summary>
-          {home.categories.map(c => <a key={c.slug} href={`/tasks?topic=${c.slug}`}>{c.title}</a>)}
-        </details>
+        <AudienceContent
+          creator={<><Creators /><Pricing id="creator-pricing" plans={home.creatorPlans} /></>}
+          business={<><Brands /><Pricing id="pricing" plans={home.businessPlans} /></>}
+        />
+        <Questions faq={home.faq} categories={home.categories} />
         <Closing />
       </main>
-    </>
+    </HomeAudience>
+  );
+}
+
+function Pricing({ id, plans }: { id: 'pricing' | 'creator-pricing'; plans: Plan[] }) {
+  const business = id === 'pricing';
+
+  return (
+    <section className={s.pricing} id={id} data-has-plans={plans.length > 0}>
+      <a className={s.closePricing} href={business ? '#business' : '#creators'}>Закрыть ×</a>
+      <Heading title={business ? 'Тарифы для брендов' : 'Тарифы для блогеров'} />
+      <div className={s.planGrid}>
+        {plans.map(plan => (
+          <article key={plan.slug}>
+            <h3>{plan.name}</h3>
+            <p>{plan.subtitle}</p>
+            <strong>{plan.priceText}</strong>
+            <ul>{plan.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
+            <a href={`/pricing?for=${plan.audience}&plan=${plan.slug}`}>{plan.cta}</a>
+          </article>
+        ))}
+        {plans.length === 0 && <p>Тарифы пока недоступны.</p>}
+      </div>
+    </section>
   );
 }

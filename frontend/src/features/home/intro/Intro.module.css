@@ -102,7 +102,7 @@
   width: 192px;
 }
 .actions .pair a:last-child,
-.offer .pair a:first-child,
+.offer .pair a[data-selected='true'],
 .header nav a:is(:hover, :focus-visible),
 .screen .pair a:is(:hover, :focus-visible) {
   background: var(--accent);

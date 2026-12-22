@@ -1,5 +1,6 @@
-import type { Question } from '../../lib/api';
+import type { Category, Question } from '../../lib/api';
 import { HERO } from '../../content/home';
+import { AudienceLink, HomeNavLink } from './HomeAudience';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -15,7 +16,7 @@ function Answer({ title, text }: {title: string; text: string}) {
   return <details><summary>{title}</summary><p>{text}</p></details>;
 }
 
-export function Questions({ faq }: {faq: Question[]}) {
+export function Questions({ faq, categories }: { faq: Question[]; categories: Category[] }) {
   const extra = faq.filter(q => !questions.some(([title]) => title === q.question));
   return (
     <section id="faq" className={s.questions}>
@@ -25,6 +26,16 @@ export function Questions({ faq }: {faq: Question[]}) {
         {extra.length > 0 && <details><summary>Другие вопросы</summary>
           {extra.map(q => <Answer key={q.id} title={q.question} text={q.answer} />)}
         </details>}
+        {categories.length > 0 && (
+          <details className={s.topics}>
+            <summary>Темы заданий</summary>
+            <ul>
+              {categories.map(({ slug, title }) => (
+                <li key={slug}><a href={`/tasks?topic=${encodeURIComponent(slug)}`}>{title}</a></li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
     </section>
   );
@@ -36,8 +47,11 @@ export function Closing() {
       <section>
         <div className={s.join}>
           <Heading title="Первая коллаборация" accent="ближе, чем кажется" />
-          <p>присоединяйтесь к платформе<br />и находите партнеров для коллабораций</p>
-          <div className={s.actions}><a href="/creators/new">Я блогер</a><a href="/tasks/new">Я бренд</a></div>
+          <p>присоединяйтесь к платформе<br />и находите партнёров для коллабораций</p>
+          <div className={s.actions}>
+            <AudienceLink audience="creator" href="/creators/new">Я блогер</AudienceLink>
+            <AudienceLink audience="business" href="/tasks/new">Я бренд</AudienceLink>
+          </div>
         </div>
       </section>
       <div className={s.footerArea}>
@@ -48,7 +62,7 @@ export function Closing() {
           </div>
           <div>
             <Heading title="Навигация" />
-            {HERO.nav.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
+            {HERO.nav.map(([label, href]) => <HomeNavLink key={href} href={href}>{label}</HomeNavLink>)}
           </div>
           <div>
             <Heading title="Документы" />
