@@ -6,7 +6,10 @@ import styles from './Landing.module.css';
 
 type Audience = 'creator' | 'business';
 
-const AudienceContext = createContext<Audience>('creator');
+const AudienceContext = createContext<{
+  audience: Audience;
+  selectAudience: (audience: Audience) => void;
+}>({ audience: 'creator', selectAudience: () => {} });
 
 function fromHash(hash: string): Audience | undefined {
   if (hash === '#creators' || hash === '#creator-pricing') return 'creator';
@@ -40,6 +43,15 @@ export default function HomeAudience({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('hashchange', restoreAudience);
   }, []);
 
+  function selectAudience(next: Audience) {
+    if (next === audience) return;
+    if (fromHash(window.location.hash)) {
+      history.replaceState(history.state, '', '#steps');
+      setHash('#steps');
+    }
+    setAudience(next);
+  }
+
   function selectFromLink(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (!(event.target instanceof Element)) return;
@@ -49,24 +61,24 @@ export default function HomeAudience({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AudienceContext.Provider value={audience}>
+    <AudienceContext.Provider value={{ audience, selectAudience }}>
       <div className={styles.homeSurface} data-anchor={hash.slice(1)} onClickCapture={selectFromLink}>{children}</div>
     </AudienceContext.Provider>
   );
 }
 
 export function AudienceContent({ creator, business }: { creator: ReactNode; business: ReactNode }) {
-  const audience = useHomeAudience();
+  const { audience } = useHomeAudience();
   return audience === 'business' ? business : creator;
 }
 
 export function HomeNavLink({ href, children }: { href: string; children: ReactNode }) {
-  const audience = useHomeAudience();
+  const { audience } = useHomeAudience();
   const destination = href === '#pricing' && audience === 'creator' ? '#creator-pricing' : href;
   return <a href={destination}>{children}</a>;
 }
 
 export function AudienceLink({ audience, href, children }: { audience: Audience; href: string; children: ReactNode }) {
-  const selected = useHomeAudience();
+  const { audience: selected } = useHomeAudience();
   return <a href={href} data-selected={audience === selected}>{children}</a>;
 }

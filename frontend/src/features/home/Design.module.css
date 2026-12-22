@@ -7,7 +7,7 @@
   --accent: #6039df;
   --on-accent: #fff;
   --mono: 'Roboto Mono', monospace;
-  --gutter: clamp(24px, calc(100vw / 22.5), 64px);
+  --gutter: 64px;
   --ease: 200ms ease-out;
   --radius-pill: 100px;
   --content-width: 1440px;
@@ -24,6 +24,9 @@
   color-scheme: dark;
 }
 
+@media (max-width: 960px) {
+  .theme { --gutter: 24px; }
+}
 @media (max-width: 640px) {
   .theme {
     --gutter: 16px;

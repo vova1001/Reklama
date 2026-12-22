@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useHomeAudience } from './HomeAudience';
+import { keepShortWords } from './typography';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -55,7 +56,7 @@ const flows: Step[][] = [
     ],
     [
       'Публикация',
-      'создайте контент, бренд подтверждает выполнение, а вы получаете вознаграждение',
+      'создайте контент, бренд подтверждает выполнение, а вы получаете вознаграждение',
       'Коллаборация завершена',
       completed('Получено'),
       'К новым проектам',
@@ -98,7 +99,7 @@ const flows: Step[][] = [
 
 export default function Steps() {
   const root = useRef<HTMLElement>(null);
-  const audience = useHomeAudience();
+  const { audience, selectAudience } = useHomeAudience();
   const role = audience === 'business' ? 1 : 0;
   const [index, setIndex] = useState(0);
   const step = flows[role][index];
@@ -206,14 +207,14 @@ export default function Steps() {
           <Heading title="У каждой коллаборации" accent="есть точка старта" />
           <div ref={audienceIndicator} className={s.switch} role="group" aria-label="Аудитория примера">
             {['Блогерам','Брендам'].map((label,i) => (
-              <span key={label} aria-current={i === role ? true : undefined}>{label}</span>
+              <button key={label} type="button" aria-pressed={i === role} onClick={() => selectAudience(i === 0 ? 'creator' : 'business')}>{label}</button>
             ))}
           </div>
           <div className={s.stepText}>
             <button disabled={!index} aria-label="Предыдущий шаг" onClick={() => go(index - 1)}>←</button>
             <button disabled={index === last} aria-label="Следующий шаг" onClick={() => go(index + 1)}>→</button>
             <div aria-live="polite">
-              <strong>0{index + 1}</strong><h3>{name}</h3><p>{description}</p>
+              <strong>0{index + 1}</strong><h3>{name}</h3><p>{keepShortWords(description)}</p>
             </div>
           </div>
           <div ref={card} className={s.demo} aria-hidden="true">

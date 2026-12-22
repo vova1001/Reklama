@@ -1,8 +1,9 @@
+import { keepShortWords } from './typography';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
 function Cards({ items }: { items: string[][] }) {
-  return items.map(([name, text]) => <article key={name}><Heading level={3} title={name} /><p>{text}</p></article>);
+  return items.map(([name, text]) => <article key={name}><h3>{keepShortWords(name)}</h3><p>{keepShortWords(text)}</p></article>);
 }
 
 export function Creators() {
@@ -20,8 +21,8 @@ export function Creators() {
             <div>обзор продукта<small>Бартер</small></div>
             <div>видео для бренда<small>Интеграция</small></div>
           </div>
-          <Heading level={3} title="Заказы от брендов" accent="в одной ленте" />
-          <p>ищите задачи по городу или формату, открытые задания можно взять сразу, для остальных нужен отклик</p>
+          <h3>Заказы от брендов<br />в одной ленте</h3>
+          <p>{keepShortWords('ищите задачи по городу или формату, открытые задания можно взять сразу, для остальных нужен отклик')}</p>
           <div className={s.actions}><a href="/creators/new">Создать профиль</a><a href="#creator-pricing">Тарифы</a></div>
         </article>
         <Cards items={[
@@ -46,7 +47,7 @@ export function Brands() {
             <div className={s.actions}><a href="/tasks/new">Разместить задачу</a><a href="#pricing">Тарифы</a></div>
           </div>
           <div className={s.sample} aria-hidden="true">
-            <Heading level={3} title="Отклики на задачу" />
+            <h3>Отклики на задачу</h3>
             <div><span><strong>Анна М.</strong>уход &amp; красота</span><small>Открыть</small></div>
           </div>
         </div>

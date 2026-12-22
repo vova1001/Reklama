@@ -1,6 +1,7 @@
 import type { Category, Question } from '../../lib/api';
 import { HERO } from '../../content/home';
 import { AudienceLink, HomeNavLink } from './HomeAudience';
+import { keepShortWords } from './typography';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -12,8 +13,11 @@ const questions = [
   ['Как работает безопасная сделка?', 'Оплата резервируется до начала работы. После проверки публикации вознаграждение перечисляется автору.'],
 ];
 
-function Answer({ title, text }: {title: string; text: string}) {
-  return <details><summary>{title}</summary><p>{text}</p></details>;
+function Answer({ title, text, group }: {title: string; text: string; group: string}) {
+  return <details name={group}>
+    <summary>{keepShortWords(title.trim().replace(/\.$/, ''))}</summary>
+    <p>{keepShortWords(text.trim().replace(/\.$/, ''))}</p>
+  </details>;
 }
 
 export function Questions({ faq, categories }: { faq: Question[]; categories: Category[] }) {
@@ -22,12 +26,12 @@ export function Questions({ faq, categories }: { faq: Question[]; categories: Ca
     <section id="faq" className={s.questions}>
       <Heading title="Остались" accent="вопросы?" />
       <div>
-        {questions.map(([title, text]) => <Answer key={title} title={title} text={faq.find(q => q.question === title)?.answer ?? text} />)}
-        {extra.length > 0 && <details><summary>Другие вопросы</summary>
-          {extra.map(q => <Answer key={q.id} title={q.question} text={q.answer} />)}
+        {questions.map(([title, text]) => <Answer key={title} group="home-faq" title={title} text={faq.find(q => q.question === title)?.answer ?? text} />)}
+        {extra.length > 0 && <details name="home-faq"><summary>Другие вопросы</summary>
+          {extra.map(q => <Answer key={q.id} group="home-faq-extra" title={q.question} text={q.answer} />)}
         </details>}
         {categories.length > 0 && (
-          <details className={s.topics}>
+          <details className={s.topics} name="home-faq">
             <summary>Темы заданий</summary>
             <ul>
               {categories.map(({ slug, title }) => (
@@ -61,18 +65,18 @@ export function Closing() {
             <p>платформа для коллабораций<br />блогеров и брендов</p>
           </div>
           <div>
-            <Heading title="Навигация" />
+            <h2 className={s.heading}>Навигация</h2>
             {HERO.nav.map(([label, href]) => <HomeNavLink key={href} href={href}>{label}</HomeNavLink>)}
           </div>
           <div>
-            <Heading title="Документы" />
+            <h2 className={s.heading}>Документы</h2>
             <a href="/docs/terms">пользовательское соглашение</a>
             <a href="/docs/consent">согласие на обработку данных</a>
             <a href="/docs/privacy">политика конфиденциальности</a>
             <a href="/docs/rules">правила сделок</a>
           </div>
           <div>
-            <Heading title="Контакты" />
+            <h2 className={s.heading}>Контакты</h2>
             <a href="mailto:pochta.ru@mail.ru">pochta.ru@mail.ru</a>
           </div>
           <span className={s.copyright}>© 2026 deal do</span>
