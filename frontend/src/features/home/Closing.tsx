@@ -1,5 +1,5 @@
 import type { Question } from '../../lib/api';
-import { HERO, FOOTER } from '../../content/home';
+import { HERO } from '../../content/home';
 import Heading from './Heading';
 import s from './Landing.module.css';
 
@@ -31,7 +31,6 @@ export function Questions({ faq }: {faq: Question[]}) {
 }
 
 export function Closing() {
-  const docs = FOOTER.cols.find(c => c.title === 'Документы');
   return (
     <>
       <section>
@@ -41,12 +40,30 @@ export function Closing() {
           <div className={s.actions}><a href="/creators/new">Я блогер</a><a href="/tasks/new">Я бренд</a></div>
         </div>
       </section>
-      <footer>
-        <div><img src="/deal-do.svg" alt="deal do" width="104" height="24" /><p>платформа для коллабораций<br />блогеров и брендов</p></div>
-        <div><b>Навигация</b>{HERO.nav.map(([label, href]) => <a key={href} href={href}>{label}</a>)}</div>
-        <div><b>Документы</b>{docs?.links.map(([label, href]) => <a key={href} href={href}>{label}</a>)}</div>
-        <div><b>Контакты</b><a href="/faq">Поддержка</a><span>© 2026 deal do</span></div>
-      </footer>
+      <div className={s.footerArea}>
+        <footer>
+          <div>
+            <img src="/deal-do.svg" alt="deal do" width="104" height="24" />
+            <p>платформа для коллабораций<br />блогеров и брендов</p>
+          </div>
+          <div>
+            <Heading title="Навигация" />
+            {HERO.nav.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
+          </div>
+          <div>
+            <Heading title="Документы" />
+            <a href="/docs/terms">пользовательское соглашение</a>
+            <a href="/docs/consent">согласие на обработку данных</a>
+            <a href="/docs/privacy">политика конфиденциальности</a>
+            <a href="/docs/rules">правила сделок</a>
+          </div>
+          <div>
+            <Heading title="Контакты" />
+            <a href="mailto:pochta.ru@mail.ru">pochta.ru@mail.ru</a>
+          </div>
+          <span className={s.copyright}>© 2026 deal do</span>
+        </footer>
+      </div>
     </>
   );
 }
