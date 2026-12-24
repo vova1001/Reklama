@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { HERO } from '../../../content/home';
-import { HomeNavLink } from '../HomeAudience';
 import styles from './Intro.module.css';
 
 export default function IntroHeader({
@@ -70,11 +69,11 @@ export default function IntroHeader({
                 Кабинет
               </a>
             ) : (
-              <a data-login href="/login">
+              <span aria-disabled="true">
                 Войти
-              </a>
+              </span>
             )}
-            <a href="#join">Присоединиться</a>
+            <span aria-disabled="true">Присоединиться</span>
           </div>
           <button
             type="button"
@@ -105,11 +104,11 @@ export default function IntroHeader({
           onClick={() => setOpen(false)}
         >
           {HERO.nav.map(([label, href]) => (
-            <HomeNavLink key={href} href={href}>{label}</HomeNavLink>
+            <a key={href} href={href}>{label}</a>
           ))}
-          <a className={styles.joinMobile} href="#join">
+          <span className={styles.joinMobile} aria-disabled="true">
             Присоединиться
-          </a>
+          </span>
         </nav>
       </header>
       {children}

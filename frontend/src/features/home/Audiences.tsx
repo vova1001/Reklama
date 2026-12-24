@@ -23,7 +23,7 @@ export function Creators() {
           </div>
           <h3>Заказы от брендов<br />в одной ленте</h3>
           <p>{keepShortWords('ищите задачи по городу или формату, открытые задания можно взять сразу, для остальных нужен отклик')}</p>
-          <div className={s.actions}><a href="/creators/new">Создать профиль</a><a href="#creator-pricing">Тарифы</a></div>
+          <div className={s.actions}><a href="/register/creator">Создать профиль</a><a href="/pricing">Тарифы</a></div>
         </article>
         <Cards items={[
           ['Безопасная сделка','оплата резервируется до старта и приходит после публикации'],
@@ -44,7 +44,7 @@ export function Brands() {
         <div className={s.summary}>
           <div>
             <Heading title="Продвигайтесь через тех," accent="кому доверяют" />
-            <div className={s.actions}><a href="/tasks/new">Разместить задачу</a><a href="#pricing">Тарифы</a></div>
+            <div className={s.actions}><a href="/register/business">Разместить задачу</a><a href="/pricing">Тарифы</a></div>
           </div>
           <div className={s.sample} aria-hidden="true">
             <h3>Отклики на задачу</h3>

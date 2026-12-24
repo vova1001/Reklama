@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import s from './Landing.module.css';
 
-export default function Heading({ title, accent, level = 2 }: { title: string; accent?: string; level?: 2 | 3 }) {
-  const Tag = level === 3 ? 'h3' : 'h2';
+export default function Heading({ title, accent, level = 2 }: { title: string; accent?: string; level?: 1 | 2 | 3 }) {
+  const Tag = level === 1 ? 'h1' : level === 3 ? 'h3' : 'h2';
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, show] = useState(false);
   useEffect(() => {

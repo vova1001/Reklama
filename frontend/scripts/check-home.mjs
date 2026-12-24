@@ -87,7 +87,7 @@ try {
   const html = await response.text();
   for (const marker of [
     '<h1',
-    'id="business"',
+    'href="/brands"',
     'id="creators"',
     'Тестовая категория',
     'Вопрос из API',
@@ -98,7 +98,8 @@ try {
   for (const [path, status, marker] of [
     ['/login?error=google_cancel', 200, 'Вход через Google отменён'],
     ['/login', 200, 'data-email-form'],
-    ['/pricing', 200, 'Скоро'],
+    ['/pricing', 200, 'Выберите тариф'],
+    ['/faq', 200, 'Что такое deal do?'],
     ['/missing-path', 404, 'Страница не найдена'],
     ['/robots.txt', 200, 'Sitemap:'],
     ['/sitemap.xml', 200, '<urlset'],

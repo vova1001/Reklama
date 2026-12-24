@@ -96,7 +96,7 @@
   place-items: center;
 }
 .videoPlaceholder::before {
-  content: "▶";
+  content: "в–¶";
   display: grid;
   place-items: center;
   width: 56px;
@@ -245,31 +245,7 @@
 }
 .brands .sample::before { background:white; }
 .tiles h3 { font-size:20px; }
-.landing .pricing { display:none; scroll-margin-top: -116px; }
-.landing .questions,
-:global([data-intro][data-theme='dark']) + .landing :is([id="pricing"], [id="creator-pricing"])[data-has-plans='true'] {
-  scroll-margin-top: -64px;
-}
-@media (max-width: 720px) {
-  .landing .pricing { scroll-margin-top: -108px; }
-  .landing .questions,
-  :global([data-intro][data-theme='dark']) + .landing :is([id="pricing"], [id="creator-pricing"])[data-has-plans='true'] {
-    scroll-margin-top: -56px;
-  }
-}
-.landing .pricing:target,
-.homeSurface[data-anchor='pricing'] .landing .pricing[id='pricing'],
-.homeSurface[data-anchor='creator-pricing'] .landing .pricing[id='creator-pricing'] { display:block; }
-:global([data-intro][data-theme='dark']) + .landing :is([id="pricing"], [id="creator-pricing"])[data-has-plans='true'] { display:block; }
-:global([data-intro][data-theme='dark']) + .landing :is([id="pricing"], [id="creator-pricing"])[data-has-plans='true'] .closePricing { display:none; }
-.planGrid {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%, 300px),1fr));
-  gap:24px;
-  margin-top:32px;
-}
-.pricing a { display:inline-block; margin:16px 0; color:var(--accent); text-decoration:underline; }
-.pricing article { justify-content:flex-start; gap:16px; }
+
 .questions {
   grid-template-columns: minmax(0,420fr) minmax(0,868fr);
   position: relative;
@@ -456,21 +432,6 @@
     .feed:hover .actions { margin-inline:5px; }
   }
 }
-@media (min-width: 961px) and (prefers-reduced-motion:no-preference) {
-  .track::after {
-    content: '';
-    display: block;
-    height: max(900px, 150svh);
-  }
-  .pin {
-    position: sticky;
-    top: 0;
-    min-height: 100svh;
-    display: grid;
-    align-items: center;
-    overflow-anchor: none;
-  }
-}
 @media (max-height: 740px) {
   .steps { padding-block: 20px; row-gap: 16px; }
 }
@@ -625,3 +586,6 @@
   .demo .cardRow, .demo .cardRow:has(.detail) { min-height: 36px; padding: 4px 8px; }
   .demo > span { min-height: 34px; font-size: 13px; }
 }
+
+.landing footer [aria-disabled="true"] { display: block; opacity: .75; }
+.landing footer [aria-disabled="true"] + [aria-disabled="true"] { margin-top: 8px; }

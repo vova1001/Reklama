@@ -84,7 +84,7 @@
   align-items: center;
   gap: 8px;
 }
-.pair a {
+.pair :is(a, span) {
   display: grid;
   place-items: center;
   width: 184px;
@@ -94,14 +94,14 @@
   text-transform: uppercase;
   color: var(--accent);
 }
-.actions .pair a {
+.actions .pair :is(a, span) {
   width: 116px;
   height: 40px;
 }
-.actions .pair a:last-child {
+.actions .pair :is(a, span):last-child {
   width: 192px;
 }
-.actions .pair a:last-child,
+.actions .pair :is(a, span):last-child,
 .offer .pair a[data-selected='true'],
 .header nav a:is(:hover, :focus-visible),
 .screen .pair a:is(:hover, :focus-visible) {
@@ -257,16 +257,16 @@
   .joinMobile {
     display: block;
   }
-  .actions .pair a {
+  .actions .pair :is(a, span) {
     width: 80px;
   }
-  .actions .pair a:last-child {
+  .actions .pair :is(a, span):last-child {
     display: none;
   }
   .hero {
     min-height: calc(var(--intro-height) - 76px);
   }
-  .offer .pair a {
+  .offer .pair :is(a, span) {
     width: min(40vw, 184px);
   }
   .offer p {
@@ -290,3 +290,5 @@
     transition: none;
   }
 }
+
+.screen [aria-disabled="true"] { opacity: .65; cursor: default; }

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useHomeAudience } from './HomeAudience';
 import { keepShortWords } from './typography';
 import Heading from './Heading';
@@ -98,7 +98,6 @@ const flows: Step[][] = [
 ];
 
 export default function Steps() {
-  const root = useRef<HTMLElement>(null);
   const { audience, selectAudience } = useHomeAudience();
   const role = audience === 'business' ? 1 : 0;
   const [index, setIndex] = useState(0);
@@ -142,77 +141,25 @@ export default function Steps() {
     const enter = node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 170, easing: 'ease-out' });
     return () => enter.cancel();
   }, [displayed]);
-  const pin = useRef<HTMLDivElement>(null);
-  const audienceIndicator = useRef<HTMLDivElement>(null);
   const last = flows[role].length - 1;
 
-  function stickyTop(panel: HTMLElement) {
-    const controls = audienceIndicator.current!;
-    const limit = panel.getBoundingClientRect().top - controls.getBoundingClientRect().top + 4;
-    return Math.max(limit, Math.min(0, window.innerHeight - panel.offsetHeight));
-  }
-
-  function range() {
-    const track = root.current!;
-    const panel = pin.current!;
-    const distance = track.offsetHeight - panel.offsetHeight;
-    const inset = parseFloat(panel.style.top) || 0;
-    return { distance, offset: track.getBoundingClientRect().top - inset };
-  }
-
-  useEffect(() => {
-    const panel = pin.current!;
-    function sync() {
-      const { distance, offset } = range();
-      if (distance <= 0 || !usesScrollSteps()) return;
-      const progress = Math.max(0, Math.min(1, -offset / distance));
-      setIndex(Math.round(progress * last));
-    }
-    function measure() {
-      panel.style.top = usesScrollSteps() ? stickyTop(panel) + 'px' : '';
-      sync();
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(root.current!);
-    observer.observe(panel);
-    measure();
-    window.addEventListener('scroll', sync, { passive: true });
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('scroll', sync);
-      window.removeEventListener('resize', measure);
-    };
-  }, [last]);
-
-  function usesScrollSteps() {
-    return matchMedia('(min-width: 961px) and (prefers-reduced-motion: no-preference)').matches;
-  }
-
   useLayoutEffect(() => {
-    if (!usesScrollSteps()) setIndex(0);
+    setIndex(0);
   }, [role]);
 
-  function go(next: number) {
-    const { distance, offset } = range();
-    if (distance > 0 && usesScrollSteps()) {
-      window.scrollTo({ top: window.scrollY + offset + distance * next / last, behavior: 'instant' });
-    }
-    setIndex(next);
-  }
   return (
-    <section ref={root} id="steps" className={s.track}>
-      <div ref={pin} className={s.pin}>
+    <section id="steps" className={s.track}>
+      <div className={s.pin}>
         <div className={s.steps}>
           <Heading title="У каждой коллаборации" accent="есть точка старта" />
-          <div ref={audienceIndicator} className={s.switch} role="group" aria-label="Аудитория примера">
+          <div className={s.switch} role="group" aria-label="Аудитория примера">
             {['Блогерам','Брендам'].map((label,i) => (
               <button key={label} type="button" aria-pressed={i === role} onClick={() => selectAudience(i === 0 ? 'creator' : 'business')}>{label}</button>
             ))}
           </div>
           <div className={s.stepText}>
-            <button disabled={!index} aria-label="Предыдущий шаг" onClick={() => go(index - 1)}>←</button>
-            <button disabled={index === last} aria-label="Следующий шаг" onClick={() => go(index + 1)}>→</button>
+            <button disabled={!index} aria-label="Предыдущий шаг" onClick={() => setIndex(index - 1)}>←</button>
+            <button disabled={index === last} aria-label="Следующий шаг" onClick={() => setIndex(index + 1)}>→</button>
             <div aria-live="polite">
               <strong>0{index + 1}</strong><h3>{name}</h3><p>{keepShortWords(description)}</p>
             </div>

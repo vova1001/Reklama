@@ -1,0 +1,73 @@
+.plans {
+  background: radial-gradient(ellipse at left bottom, color-mix(in srgb, #f498ce 35%, transparent), transparent 44%);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 24px;
+  margin-top: 40px;
+}
+.grid .plan {
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-start;
+  min-height: 710px;
+  padding: clamp(20px, 2.2vw, 32px);
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.plan::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--plan-surface, var(--panel));
+  border-radius: inherit;
+}
+.plan[data-featured='true'] {
+  --plan-surface: #6039df;
+  --accent: var(--lime);
+  color: white;
+}
+.grid .plan:hover { transform: none; }
+.plan p { margin: 4px 0 0; }
+.price { margin-top: 28px; }
+.price strong {
+  display: block;
+  font: 600 48px/1 Inter, sans-serif;
+  letter-spacing: -.025em;
+}
+.price span { display: block; margin-top: 6px; }
+.plan ul { margin: 30px 0; padding-inline-start: 1.5em; }
+.plan li + li { margin-top: 8px; }
+.plan li::marker { color: var(--accent); }
+.plan > a {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  margin-top: auto;
+  padding: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.plan[data-featured='true'] > a, .plan > a:is(:hover, :focus-visible) {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.plan[data-featured='true'] > a { color: #171810; }
+.plan[data-featured='true'] > a:is(:hover, :focus-visible) { color: var(--accent); background: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .plan > a { transition: background-color 200ms ease, color 200ms ease; }
+  @media (hover: hover) {
+    .plan::before { transition: inset 220ms ease; }
+    .plan:hover::before { inset: -3px -5px; }
+  }
+}
+@media (max-width: 760px) {
+  .grid { grid-template-columns: 1fr; }
+  .grid .plan { min-height: 0; }
+}

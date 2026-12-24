@@ -1,6 +1,6 @@
 import type { Category, Question } from '../../lib/api';
-import { HERO } from '../../content/home';
-import { AudienceLink, HomeNavLink } from './HomeAudience';
+import MarketingFooter from './MarketingFooter';
+import { AudienceLink } from './HomeAudience';
 import { keepShortWords } from './typography';
 import Heading from './Heading';
 import s from './Landing.module.css';
@@ -13,7 +13,7 @@ const questions = [
   ['Как работает безопасная сделка?', 'Оплата резервируется до начала работы. После проверки публикации вознаграждение перечисляется автору.'],
 ];
 
-function Answer({ title, text, group }: {title: string; text: string; group: string}) {
+export function Answer({ title, text, group }: {title: string; text: string; group: string}) {
   return <details name={group}>
     <summary>{keepShortWords(title.trim().replace(/\.$/, ''))}</summary>
     <p>{keepShortWords(text.trim().replace(/\.$/, ''))}</p>
@@ -53,35 +53,12 @@ export function Closing() {
           <Heading title="Первая коллаборация" accent="ближе, чем кажется" />
           <p>присоединяйтесь к платформе<br />и находите партнёров для коллабораций</p>
           <div className={s.actions}>
-            <AudienceLink audience="creator" href="/creators/new">Я блогер</AudienceLink>
-            <AudienceLink audience="business" href="/tasks/new">Я бренд</AudienceLink>
+            <AudienceLink audience="creator" href="/register/creator">Я блогер</AudienceLink>
+            <AudienceLink audience="business" href="/register/business">Я бренд</AudienceLink>
           </div>
         </div>
       </section>
-      <div className={s.footerArea}>
-        <footer>
-          <div>
-            <img src="/deal-do.svg" alt="deal do" width="104" height="24" />
-            <p>платформа для коллабораций<br />блогеров и брендов</p>
-          </div>
-          <div>
-            <h2 className={s.heading}>Навигация</h2>
-            {HERO.nav.map(([label, href]) => <HomeNavLink key={href} href={href}>{label}</HomeNavLink>)}
-          </div>
-          <div>
-            <h2 className={s.heading}>Документы</h2>
-            <a href="/docs/terms">пользовательское соглашение</a>
-            <a href="/docs/consent">согласие на обработку данных</a>
-            <a href="/docs/privacy">политика конфиденциальности</a>
-            <a href="/docs/rules">правила сделок</a>
-          </div>
-          <div>
-            <h2 className={s.heading}>Контакты</h2>
-            <a href="mailto:pochta.ru@mail.ru">pochta.ru@mail.ru</a>
-          </div>
-          <span className={s.copyright}>© 2026 deal do</span>
-        </footer>
-      </div>
+      <MarketingFooter />
     </>
   );
 }

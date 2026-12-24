@@ -28,8 +28,8 @@ export default async function Intro() {
             {HERO.sub[1]}
           </p>
           <div className={styles.pair} id="join">
-            <AudienceLink audience="creator" href="#creators">Я блогер</AudienceLink>
-            <AudienceLink audience="business" href="#business">Я бренд</AudienceLink>
+            <AudienceLink audience="creator" href="/register/creator">Я блогер</AudienceLink>
+            <AudienceLink audience="business" href="/register/business">Я бренд</AudienceLink>
           </div>
         </div>
       </section>
