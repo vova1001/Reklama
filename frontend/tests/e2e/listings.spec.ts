@@ -125,8 +125,9 @@ test('задание: редактор на весь экран, проверк�
   await due.getByRole('button', { name: 'Своя дата' }).click();
   await expect(due.locator('[data-due-panel]')).toBeVisible();
   await expect(due.getByRole('button', { name: 'Своя дата' })).toHaveAttribute('aria-pressed', 'true');
+  if (dateIn(0).month !== dateIn(7).month) await due.getByRole('button', { name: 'Предыдущий месяц' }).click();
   await expect(due.getByRole('button', { name: dateIn(0).label, exact: true })).toBeDisabled(); // сегодня — нельзя
-  if (dateIn(10).month !== dateIn(7).month) await due.getByRole('button', { name: 'Следующий месяц' }).click();
+  if (dateIn(10).month !== dateIn(0).month) await due.getByRole('button', { name: 'Следующий месяц' }).click();
   await due.getByRole('button', { name: dateIn(10).label, exact: true }).click();
   await expect(due.getByRole('button', { name: dateIn(10).label, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Время').fill('1830');

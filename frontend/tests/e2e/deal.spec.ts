@@ -19,7 +19,7 @@ test('Первый экран deal do соответствует сетке Figm
   expect(Math.abs(lineWidths[0] - 596)).toBeLessThan(3);
   expect(Math.abs(lineWidths[1] - 746)).toBeLessThan(3);
   await expect(page.getByRole('heading', { name: 'Коллаборации начинаются здесь' })).toBeVisible();
-  await expect(page.locator('#join a').last()).toHaveAttribute('href', '#business');
+  await expect(page.locator('#join a').last()).toHaveAttribute('href', '/register/business');
 });
 
 test('Смена темы сохраняется после перезагрузки', async ({ page }) => {
@@ -76,7 +76,7 @@ test('Эффекты кнопок и меню', async ({ page, isMobile }) => {
   const login = page.locator('[data-login]');
   await login.hover();
   await expect(login).toHaveCSS('background-color', active);
-  await expect(page.locator('header a[href="#join"]:visible')).toHaveCSS(
+  await expect(page.locator('header a[href="/#join"]:visible')).toHaveCSS(
     'background-color',
     'rgba(0, 0, 0, 0)',
   );
