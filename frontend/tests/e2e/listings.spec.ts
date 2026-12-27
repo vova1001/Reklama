@@ -125,8 +125,9 @@ test('задание: редактор на весь экран, проверк�
   await due.getByRole('button', { name: 'Своя дата' }).click();
   await expect(due.locator('[data-due-panel]')).toBeVisible();
   await expect(due.getByRole('button', { name: 'Своя дата' })).toHaveAttribute('aria-pressed', 'true');
+  if (dateIn(0).month !== dateIn(7).month) await due.getByRole('button', { name: 'Предыдущий месяц' }).click();
   await expect(due.getByRole('button', { name: dateIn(0).label, exact: true })).toBeDisabled(); // сегодня — нельзя
-  if (dateIn(10).month !== dateIn(7).month) await due.getByRole('button', { name: 'Следующий месяц' }).click();
+  if (dateIn(10).month !== dateIn(0).month) await due.getByRole('button', { name: 'Следующий месяц' }).click();
   await due.getByRole('button', { name: dateIn(10).label, exact: true }).click();
   await expect(due.getByRole('button', { name: dateIn(10).label, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Время').fill('1830');
@@ -195,7 +196,8 @@ test('задание: редактор на весь экран, проверк�
   const tile = other.locator(`[data-tile="${id}"]`);
   await expect(tile.locator('.tile-t')).toHaveText('Сторис о новом осеннем меню');
   await expect(tile.locator('.tile-facts')).toContainText(city);
-  await expect(tile.locator('.tile-facts')).toContainText(/до \d+ [а-я]+, 18:30/);
+  const deadlineLabel = dateIn(10).label.replace(' ' + new Date().getFullYear(), '');
+  await expect(tile.locator('.tile-facts')).toContainText('до ' + deadlineLabel + ', 18:30');
   await expect(tile.locator('.tile-ph img')).toBeVisible();
   await expect(tile.locator('.tile-facts')).toContainText(/3\s000\s₽/);
   await other.goto('/app?city=Нетакогогорода');
@@ -210,7 +212,7 @@ test('задание: редактор на весь экран, проверк�
   await other.waitForURL(`**/app/task/${id}`);
   await expect(other.getByRole('heading', { level: 1, name: 'Сторис о новом осеннем меню' })).toBeVisible();
   await expect(other.locator('.terms')).toContainText(/3\s000\s₽/);
-  await expect(other.locator('.terms')).toContainText(/до \d+ [а-я]+, 18:30/);
+  await expect(other.locator('.terms')).toContainText('до ' + deadlineLabel + ', 18:30');
   await expect(other.locator('.terms')).not.toContainText('лайк');
   await expect(other.locator('.body-b h3')).toHaveText(['Описание', 'Сценарий']);
   await expect(other.locator('.terms')).toContainText('Reels, Shorts, TikTok');

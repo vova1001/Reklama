@@ -16,73 +16,54 @@ test('главная открывается, все блоки на месте, 
   await expect(page).toHaveTitle(/deal do/);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toHaveAccessibleName('Коллаборации начинаются здесь');
-  // логика страницы: зачем это → для бизнеса → для авторов → темы, вопросы, призыв
-  for (const h of ['Охват соединяет бизнес', 'на ваших условиях', 'Заказы по вашей теме', 'Задания в любой теме', 'Частые вопросы', 'Разместите первое задание']) {
-    await expect(page.getByRole('heading', { level: 2, name: new RegExp(h) })).toBeAttached();
+  expect(await page.locator('main > section[id]').evaluateAll(nodes => nodes.map(n => n.id)))
+    .toEqual(['formats', 'steps', 'creators', 'faq']);
+  for (const id of ['formats', 'steps', 'creators', 'faq']) {
+    await expect(page.locator('#' + id + ' h2').first()).toBeVisible();
   }
-  for (const h of ['Как это работает', 'Инструменты продвижения', 'Тарифы для бизнеса', 'Возможности для авторов', 'Тарифы для авторов']) {
-    await expect(page.getByRole('heading', { level: 3, name: h }).first()).toBeAttached();
-  }
-  const order = await page.locator('#why, #business, #creators, #topics, #faq').evaluateAll((els) => els.map((e) => e.id));
-  expect(order).toEqual(['why', 'business', 'creators', 'topics', 'faq']);
-  await expect(page.locator('.why .flow [data-node]')).toHaveCount(5);
-  await expect(page.locator('.why .points li')).toHaveCount(3);
-  await expect(page.locator('.promo .pr')).toHaveCount(6);
-  await expect(page.locator('.af-list li')).toHaveCount(7);
-  await expect(page.locator('.af-list .t-free')).toHaveCount(3);
-  await expect(page.locator('.flow3 [data-node]')).toHaveCount(3);
-  await expect(page.locator('.flow3 .seg')).toHaveCount(2);
-  await expect(page.locator('.st')).toHaveCount(4);
-  // прокрутка до конца — подгружаются фото, проявляются блоки
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
-  });
   await expect(page.locator('footer')).toBeVisible();
-  await page.waitForLoadState('networkidle');
   expect(errors).toEqual([]);
 });
 
-test('данные главной приходят из API', async ({ page, request }) => {
+test('API задаёт темы и ответы на главной', async ({ page, request }) => {
   const api = await request.get('/api/home');
   expect(api.ok()).toBeTruthy();
   const home = await api.json();
   expect(home.categories.length).toBeGreaterThan(0);
+  expect(home.faq.length).toBeGreaterThan(0);
   await page.goto('/');
-  await expect(page.locator('.cat')).toHaveCount(home.categories.length);
-  await expect(page.locator('.biz .plan')).toHaveCount(home.businessPlans.length);
-  await expect(page.locator('.aut .plan')).toHaveCount(home.creatorPlans.length);
-  await expect(page.locator('.q')).toHaveCount(home.faq.length);
-  await expect(page.locator('.biz .plan-on h4')).toHaveText(home.businessPlans.find((p: { recommended: boolean }) => p.recommended).name);
-  await expect(page.locator('.cat').first()).toContainText(home.categories[0].title);
+  const links = page.locator('#faq li a');
+  await expect(links).toHaveCount(home.categories.length);
+  for (const [i, topic] of home.categories.entries()) {
+    await expect(links.nth(i)).toHaveText(topic.title);
+    await expect(links.nth(i)).toHaveAttribute('href', '/tasks?topic=' + encodeURIComponent(topic.slug));
+  }
+  for (const item of home.faq) {
+    await expect(page.locator('#faq')).toContainText(item.answer.trim().replace(/\.$/, ''));
+  }
 });
 
-test('вопросы раскрываются и сворачиваются', async ({ page }) => {
+test('FAQ раскрывается, закрывает соседний ответ и сворачивается', async ({ page }) => {
   await page.goto('/');
-  const q = page.locator('.q').nth(1);
-  const btn = q.locator('button.h');
-  await btn.scrollIntoViewIfNeeded();
-  await expect(btn).toHaveAttribute('aria-expanded', 'false');
-  await btn.click();
-  await expect(btn).toHaveAttribute('aria-expanded', 'true');
-  await expect(q.locator('.a p')).toBeVisible();
-  await btn.click();
-  await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  const rows = page.locator('#faq details[name="home-faq"]');
+  for (const i of [0, 1]) {
+    await rows.nth(i).locator('summary').first().click();
+    await expect(rows.nth(i).locator('p').first()).toBeVisible();
+  }
+  await expect(rows.first().locator('p').first()).toBeHidden();
+  await rows.nth(1).locator('summary').first().click();
+  await expect(rows.nth(1).locator('p').first()).toBeHidden();
 });
 
-test('кнопки ведут на будущие страницы «Скоро», неизвестный адрес — 404', async ({ page }) => {
-  for (const path of ['/tasks', '/creators', '/tasks/new', '/creators/new', '/pricing']) {
-    const res = await page.goto(path);
-    expect(res?.status(), path).toBe(200);
-    await expect(page.locator('h1')).toHaveText('Скоро');
+test('Страницы меню доступны, незавершённые разделы и 404 различаются', async ({ page }) => {
+  for (const path of ['/pricing', '/brands', '/bloggers', '/faq']) {
+    expect((await page.goto(path))?.status()).toBe(200);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await expect(page.locator('h1').first()).not.toHaveText('Скоро');
   }
-  const res = await page.goto('/no-such-page');
-  expect(res?.status()).toBe(404);
-  await page.goto('/');
-  const hrefs = await page.locator('a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute('href')!.split('?')[0].split('#')[0]))]);
-  for (const h of hrefs) {
-    const r = await page.request.get(h || '/');
-    expect(r.status(), h).toBe(200);
-  }
+  await page.goto('/tasks');
+  await expect(page.locator('h1')).toHaveText('Скоро');
+  expect((await page.goto('/missing-e2e-page'))?.status()).toBe(404);
 });
 
 test('нет горизонтальной прокрутки', async ({ page }) => {
@@ -102,46 +83,36 @@ test('мобильное меню открывается и закрываетс
   await expect(burger).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('у гостя доступны вход и выбор роли', async ({page}) => {
+test('Гость может войти и выбрать роль', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('[data-login]')).toHaveAttribute('href','/login');
-  if (await page.locator('[data-home-burger]').isVisible()) {
-    await page.locator('[data-home-burger]').click();
+  await expect(page.locator('#join a').first()).toHaveAttribute('href', '/register/creator');
+  await expect(page.locator('#join a').last()).toHaveAttribute('href', '/register/business');
+  await page.locator('[data-login]').click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('Переключение роли меняет пример и содержимое страницы', async ({ page }) => {
+  await page.goto('/#steps');
+  for (const [name, id] of [['Брендам', 'business'], ['Блогерам', 'creators']]) {
+    const button = page.locator('#steps').getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#' + id)).toBeVisible();
+    await expect(page.locator('#business, #creators')).toHaveCount(1);
   }
-  await expect(page.locator('[data-intro] header a[href="#join"]:visible')).toHaveCount(1);
 });
 
-test('переключатель зон виден внутри зон и показывает текущую', async ({ page }) => {
+test('Прямая ссылка открывает нужный блок', async ({ page }) => {
+  await page.goto('/#business');
+  await expect(page.locator('#business')).toBeInViewport();
+  await page.goto('/#creators');
+  await expect(page.locator('#creators')).toBeInViewport();
+});
+
+test('Уменьшение движения сохраняет доступ к форматам и вопросам', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const zn = page.locator('[data-zonenav]');
-  await expect(zn).not.toHaveClass(/is-on/);
-  await page.locator('#business .promo').scrollIntoViewIfNeeded();
-  await expect(zn).toHaveClass(/is-on/);
-  await expect(zn.locator('[data-zone-link="business"]')).toHaveClass(/on/);
-  await page.locator('#creators .af').scrollIntoViewIfNeeded();
-  await expect(zn.locator('[data-zone-link="creators"]')).toHaveClass(/on/);
-  await zn.locator('[data-zone-link="business"]').click();
-  await expect(zn.locator('[data-zone-link="business"]')).toHaveClass(/on/);
-});
-
-test('схема «Зачем это» прорисовывается при прокрутке', async ({ page }) => {
-  await page.goto('/');
-  const nodes = page.locator('.why .flow [data-node]');
-  await expect(nodes.last()).not.toHaveClass(/\bon\b/);
-  await page.locator('.why .points').scrollIntoViewIfNeeded();
-  await expect(nodes.last()).toHaveClass(/\bon\b/);
-});
-
-test.describe('уменьшение движения', () => {
-  test.use({ reducedMotion: 'reduce' });
-  test('всё видно сразу, без анимаций', async ({ page }) => {
-    await page.goto('/');
-    const op = await page.locator('.cat').first().evaluate((el) => getComputedStyle(el).opacity);
-    expect(op).toBe('1');
-    await expect(page.locator('.why .flow [data-node].on')).toHaveCount(5);
-    const tw = await page.locator('.thought .tw').last().evaluate((el) => getComputedStyle(el).opacity);
-    expect(tw).toBe('1');
-    const word = await page.locator('h1 span span').first().evaluate((el) => getComputedStyle(el).opacity);
-    expect(word).toBe('1');
-  });
+  await expect(page.locator('#formats h3')).toHaveCount(3);
+  await page.locator('#faq summary').first().click();
+  await expect(page.locator('#faq p').first()).toBeVisible();
 });

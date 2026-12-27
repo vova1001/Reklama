@@ -1,8 +1,9 @@
 name: ci
 on:
   pull_request:
+    branches: [main, dev]
   push:
-    branches: [main, 'claude/dazzling-newton-li353f', 'refactor/frontend-nextjs']
+    branches: [main, dev]
 
 jobs:
   backend:
@@ -46,7 +47,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [frontend]
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d --wait
@@ -54,7 +55,73 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: frontend
+      - name: Rehearse database restore with disposable E2E data
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml exec -T db pg_dump -U ohvat -d ohvat -Fc > "$RUNNER_TEMP/test.dump"
+          bash deploy/restore-drill.sh "$RUNNER_TEMP/test.dump"
       - run: npx playwright test --workers=3
         working-directory: frontend
       - if: failure()
         run: docker compose ps -a
+
+  route:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Validate isolated VPS stacks
+        run: |
+          for f in deploy/*.sh; do bash -n "$f"; done
+          bash deploy/verify-compose.sh
+      - name: Validate source and target
+        if: github.event_name == 'pull_request'
+        env:
+          SOURCE: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$TARGET" == main ]]; then
+            [[ "$SOURCE_REPO" == "$GITHUB_REPOSITORY" && "$SOURCE" == dev ]]
+          elif [[ "$SOURCE" == main ]]; then
+            [[ "$SOURCE_REPO" == "$GITHUB_REPOSITORY" ]]
+          else
+            [[ "$SOURCE" =~ ^(feature|fix|chore|refactor|hotfix)/[0-9]+-[a-z0-9-]+$ ]]
+          fi
+
+  delivery:
+    needs: [route, backend, frontend, e2e]
+    if: github.event_name == 'push' && vars.VPS_ENABLED == 'true' && (github.ref_name == 'dev' || vars.PROD_ENABLED == 'true')
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    concurrency: release-${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish DEV images or promote the accepted tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USERNAME: ${{ vars.DEPLOY_USER }}
+          HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?}" "${USERNAME:?}" "${HOST_KEYS:?}" "${DEPLOY_KEY:?}"
+          test "$(git ls-remote https://github.com/$GITHUB_REPOSITORY.git refs/heads/$GITHUB_REF_NAME | cut -f1)" = "$GITHUB_SHA"
+          tree=$(git rev-parse HEAD^{tree})
+          if [[ "$GITHUB_REF_NAME" == dev ]]; then
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            for part in backend frontend; do
+              image="ghcr.io/${GITHUB_REPOSITORY,,}-$part:sha-$GITHUB_SHA"
+              docker build -t "$image" "./$part"
+              docker push "$image"
+            done
+          fi
+          umask 077
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" "$USERNAME@$HOST" "release $tree $GITHUB_SHA"

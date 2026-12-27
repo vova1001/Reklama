@@ -69,11 +69,9 @@ export default function IntroHeader({
                 Кабинет
               </a>
             ) : (
-              <span aria-disabled="true">
-                Войти
-              </span>
+              <a data-login href="/login">Войти</a>
             )}
-            <span aria-disabled="true">Присоединиться</span>
+            <a href="/#join">Присоединиться</a>
           </div>
           <button
             type="button"
@@ -106,9 +104,7 @@ export default function IntroHeader({
           {HERO.nav.map(([label, href]) => (
             <a key={href} href={href}>{label}</a>
           ))}
-          <span className={styles.joinMobile} aria-disabled="true">
-            Присоединиться
-          </span>
+          <a className={styles.joinMobile} href="/#join">Присоединиться</a>
         </nav>
       </header>
       {children}
