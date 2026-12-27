@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Forced SSH command. Only the server chooses the environment.
+case "${1:-}" in
+  dev) export BACK_PORT=18180 FRONT_PORT=14321 ;;
+  prod) export BACK_PORT=28180 FRONT_PORT=24321 ;;
+  *) exit 2 ;;
+esac
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^release\ ([a-f0-9]{40})\ ([a-f0-9]{40})$ ]] || exit 2
+tree=${BASH_REMATCH[1]}
+sha=${BASH_REMATCH[2]}
+cd "/opt/reklama/$1"
+exec 9>/opt/reklama/release.lock
+flock -w 600 9
+compose=(docker compose -p "reklama-$1" -f docker-compose.prod.yml -f deploy/release.yml)
+if [[ $1 == dev ]]; then
+  images=()
+  for part in backend frontend; do
+    repo="ghcr.io/vova1001/reklama-$part"
+    docker pull "$repo:sha-$sha"
+    images+=("$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:sha-$sha" | grep -F "$repo@" | head -1)")
+  done
+  back=${images[0]}
+  front=${images[1]}
+else
+  read -r accepted back front < ../dev/current
+  [[ $tree == "$accepted" ]] || { echo 'Tree has not passed DEV'; exit 3; }
+  ./preflight-backup.sh
+fi
+[[ $back =~ ^ghcr.io/vova1001/reklama-backend@sha256:[a-f0-9]{64}$ ]]
+[[ $front =~ ^ghcr.io/vova1001/reklama-frontend@sha256:[a-f0-9]{64}$ ]]
+apply_pair() {
+  export BACK_IMAGE="$1" FRONT_IMAGE="$2"
+  "${compose[@]}" up --no-build -d --wait --wait-timeout 150 db backend frontend &&
+    curl -fsS "http://127.0.0.1:$BACK_PORT/healthz" &&
+    curl -fsS "http://127.0.0.1:$FRONT_PORT/robots.txt"
+}
+if ! apply_pair "$back" "$front"; then
+  if [[ -s current ]]; then
+    read -r old prev_back prev_front < current
+    apply_pair "$prev_back" "$prev_front"
+  fi
+  exit 1
+fi
+if [[ -s current ]]; then cp current previous; fi
+echo "$tree $back $front" > current.tmp
+mv current.tmp current
