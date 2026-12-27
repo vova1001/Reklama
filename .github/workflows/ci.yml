@@ -55,6 +55,10 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: frontend
+      - name: Rehearse database restore with disposable E2E data
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml exec -T db pg_dump -U ohvat -d ohvat -Fc > "$RUNNER_TEMP/test.dump"
+          bash deploy/restore-drill.sh "$RUNNER_TEMP/test.dump"
       - run: npx playwright test --workers=3
         working-directory: frontend
       - if: failure()
@@ -63,6 +67,12 @@ jobs:
   route:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Validate isolated VPS stacks
+        run: |
+          for f in deploy/*.sh; do bash -n "$f"; done
+          bash deploy/verify-compose.sh
       - name: Validate source and target
         if: github.event_name == 'pull_request'
         env:
@@ -80,7 +90,7 @@ jobs:
 
   delivery:
     needs: [route, backend, frontend, e2e]
-    if: github.event_name == 'push' && vars.VPS_ENABLED == 'true'
+    if: github.event_name == 'push' && vars.VPS_ENABLED == 'true' && (github.ref_name == 'dev' || vars.PROD_ENABLED == 'true')
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     concurrency: release-${{ github.ref_name }}
     runs-on: ubuntu-latest

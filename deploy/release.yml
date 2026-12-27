@@ -1,8 +1,18 @@
 services:
+  db:
+    cpus: 0.75
+    mem_limit: 1536m
+    logging: {driver: local}
   backend:
+    cpus: 1.25
+    mem_limit: 2g
+    logging: {driver: local}
     image: ${BACK_IMAGE:?}
     ports: ["127.0.0.1:${BACK_PORT:?}:8080"]
   frontend:
+    cpus: 0.75
+    mem_limit: 1g
+    logging: {driver: local}
     image: ${FRONT_IMAGE:?}
     ports: ["127.0.0.1:${FRONT_PORT:?}:4321"]
   caddy:
