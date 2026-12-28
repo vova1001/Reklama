@@ -28,8 +28,8 @@ case "$mode" in
     docker inspect -f '{{.Name}} {{.State.Status}}' "$gate" "$tunnel"
     url
     exit ;;
-  on|off) ;;
-  *) echo 'Usage: preview.sh on|status|off'; exit 2 ;;
+  on|public|off) ;;
+  *) echo 'Usage: preview.sh on|public|status|off'; exit 2 ;;
 esac
 [[ -s current && -s .env ]] || { echo 'No accepted DEV deployment'; exit 1; }
 read -r tree BACK_IMAGE FRONT_IMAGE < current
@@ -52,13 +52,38 @@ if [[ $mode == off ]]; then
   echo "$localurl"
   exit
 fi
+if [[ $mode == public ]] && docker inspect "$tunnel" >/dev/null 2>&1; then
+  for n in "$gate" "$tunnel"; do
+    [[ $(docker inspect -f '{{index .Config.Labels "reklama.preview"}}:{{.State.Running}}' "$n") == dev:true ]]
+  done
+  address=$(url)
+  grep -Fxq "PUBLIC_URL=$address" .env
+  # The running container bind-mounts this file. Keep its inode.
+  cp "$dir/preview.conf" "$dir/preview.previous"
+  trap 'cat "$dir/preview.previous" > "$dir/preview.conf"; docker exec "$gate" nginx -s reload' EXIT
+  cat "$src/preview-public.conf" > "$dir/preview.conf"
+  docker exec "$gate" nginx -t
+  docker exec "$gate" nginx -s reload
+  for path in healthz ''; do
+    curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 10 "$address/$path" -o /dev/null
+  done
+  trap - EXIT
+  echo "$address"
+  exit
+fi
 if docker inspect "$tunnel" >/dev/null 2>&1 || docker inspect "$gate" >/dev/null 2>&1; then
   echo 'Preview already exists. Use status or off before creating another URL.'
   exit 1
 fi
 grep -Fxq "PUBLIC_URL=$localurl" .env || { echo 'Unexpected PUBLIC_URL, review before changing'; exit 1; }
 install -d -m 700 "$dir"
-install -m 644 "$src/preview.conf" "$dir/preview.conf"
+conf=preview.conf
+expected=401
+if [[ $mode == public ]]; then
+  conf=preview-public.conf
+  expected=200
+fi
+install -m 644 "$src/$conf" "$dir/preview.conf"
 # Accept only the original local override or the exact updated one.
 if ! cmp -s deploy/dev-vps.yml "$src/dev-vps.yml"; then
   sed 's|PUBLIC_URL: http://localhost:18080|PUBLIC_URL: ${PUBLIC_URL:-http://localhost:18080}|g' deploy/dev-vps.yml | cmp - "$src/dev-vps.yml"
@@ -67,9 +92,13 @@ fi
 "${compose[@]}" config -q
 network=$(docker network ls -q --filter label=com.docker.compose.project=reklama-dev --filter label=com.docker.compose.network=default)
 [[ "$network" =~ ^[0-9a-f]+$ ]]
+auth=()
+if [[ $mode == on ]]; then
 openssl rand -hex 16 >"$dir/password"
 printf 'team:%s\n' "$(openssl passwd -apr1 -stdin < "$dir/password")" >"$dir/htpasswd"
 chmod 644 "$dir/htpasswd"
+auth=(-v "$dir/htpasswd:/etc/nginx/preview.htpasswd:ro")
+fi
 changed=0
 cleanup() {
   trap - EXIT
@@ -78,7 +107,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker run -d --name "$gate" --label "$tag" --network "$network" --cpus=0.15 --memory=128m --log-driver local \
-  -v "$dir/preview.conf:/etc/nginx/conf.d/default.conf:ro" -v "$dir/htpasswd:/etc/nginx/preview.htpasswd:ro" nginx:stable-alpine >/dev/null
+  -v "$dir/preview.conf:/etc/nginx/conf.d/default.conf:ro" "${auth[@]}" nginx:stable-alpine >/dev/null
 docker run -d --name "$tunnel" --label "$tag" --network "container:$gate" --cpus=0.25 --memory=192m --log-driver local \
   cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://127.0.0.1:8181 >/dev/null
 for i in {1..45}; do
@@ -89,16 +118,20 @@ done
 [[ "$address" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]]
 for i in {1..30}; do
   code=$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "$address/healthz" || true)
-  [[ "$code" == 401 ]] && break
+  [[ "$code" == "$expected" ]] && break
   sleep 2
 done
-[[ "$code" == 401 ]] || { echo 'No Basic Auth challenge'; exit 1; }
+[[ "$code" == "$expected" ]] || { echo 'Unexpected preview response'; exit 1; }
 changed=1
 apply_url "$address"
 for path in healthz ''; do
-  code=$(printf 'user = "team:%s"\n' "$(cat "$dir/password")" | curl -sS -K - --max-time 25 -o /dev/null -w '%{http_code}' "$address/$path")
+  if [[ $mode == public ]]; then
+    code=$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$address/$path")
+  else
+    code=$(printf 'user = "team:%s"\n' "$(cat "$dir/password")" | curl -sS -K - --max-time 25 -o /dev/null -w '%{http_code}' "$address/$path")
+  fi
   [[ "$code" == 200 ]] || { echo "HTTP $code"; exit 1; }
 done
 trap - EXIT
 echo "$address"
-echo 'Login: team. Password: /opt/reklama/dev/preview/password'
+[[ $mode == public ]] || echo 'Login: team. Password: /opt/reklama/dev/preview/password'
