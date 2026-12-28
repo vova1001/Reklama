@@ -12,6 +12,7 @@ tag=reklama.preview=dev
 dir=$PWD/preview
 localurl=http://localhost:18080
 mode=${1:-status}
+[[ ! -f deploy/storage.yml || $mode == status ]] || { echo "Managed by DealDo edge"; exit 1; }
 url() {
   docker logs "$tunnel" 2>&1 | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1
 }

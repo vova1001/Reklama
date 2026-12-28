@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 cd /opt/reklama/prod
 dest=/mnt/reklama-backups
+[[ ! -f deploy/storage.yml ]] || { echo "Object storage requires separate verified backups"; exit 1; }
 mountpoint -q "$dest" || { echo "Backup mount unavailable"; exit 1; }
 [[ -f .env ]] || exit 1
 if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(DATABASE_URL|MEDIA_STORE)[[:space:]]*=' .env; then

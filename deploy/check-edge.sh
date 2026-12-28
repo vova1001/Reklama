@@ -24,3 +24,4 @@ printf 'STORAGE_ACCESS_KEY=%s\nSTORAGE_SECRET_KEY=%s\n' "$STORAGE_ACCESS_KEY" "$
 for pass in 1 2; do
   echo '["media/ci.webp","image/webp","Y2k="]' | python3 deploy/copy-media.py "http://$ip:8333" "$STORAGE_BUCKET" "$tmp/env"
 done
+(cd backend && DEALDO_TEST_S3="http://$ip:8333" go test -count=1 -run '^TestPrivateBucket$' ./internal/gateway/storage)
