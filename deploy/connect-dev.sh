@@ -17,13 +17,10 @@ base=(docker compose -p reklama-dev -f docker-compose.prod.yml -f deploy/release
 dc=("${base[@]}" -f deploy/storage.yml)
 dir=/opt/reklama/edge
 edge=(docker compose -p dealdo-edge -f "$dir/edge.yml")
-check() {
-  curl -fsS --resolve dev.dealdo.site:443:127.0.0.1 --max-time 12 --retry 20 --retry-all-errors --retry-delay 2 "https://dev.dealdo.site/$1" -o /dev/null
-}
 if [[ -f deploy/storage.yml ]]; then
   "${dc[@]}" ps
-  check healthz
-  check ''
+  bash "$src/check-dev-https.sh" local
+  bash "$src/check-dev-https.sh" public
   echo 'DEV already installed'
   exit
 fi
@@ -97,10 +94,9 @@ apply "${dc[@]}"
 "${dc[@]}" exec -T redis redis-cli ping | grep -qx PONG
 "${dc[@]}" exec -T backend printenv MEDIA_STORE | grep -qx s3
 "${edge[@]}" up -d
-check healthz
-check ''
+bash "$src/check-dev-https.sh" local
 trap - ERR INT TERM
-curl -fsS --max-time 15 https://dev.dealdo.site/healthz >/dev/null || { echo "Local HTTPS passed, public URL check failed. Preview unchanged."; exit 1; }
+bash "$src/check-dev-https.sh" public || { echo "Local HTTPS passed, public URL check failed. Preview unchanged."; exit 1; }
 for name in reklama-dev-preview-tunnel reklama-dev-preview-auth; do
   if [[ $(docker inspect -f '{{index .Config.Labels "reklama.preview"}}' "$name" 2>/dev/null || true) == dev ]]; then
     docker update --restart=no "$name" >/dev/null
