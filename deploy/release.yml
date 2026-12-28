@@ -3,7 +3,27 @@ services:
     cpus: 0.75
     mem_limit: 1536m
     logging: {driver: local}
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    networks: [auth]
+    volumes: ["redisdata:/data"]
+    cpus: 0.25
+    mem_limit: 320m
+    restart: unless-stopped
+    logging: {driver: local}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
   backend:
+    networks: [default, auth]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
     cpus: 1.25
     mem_limit: 2g
     logging: {driver: local}
@@ -17,3 +37,9 @@ services:
     ports: ["127.0.0.1:${FRONT_PORT:?}:4321"]
   caddy:
     profiles: [standalone]
+
+networks:
+  auth:
+    internal: true
+volumes:
+  redisdata:

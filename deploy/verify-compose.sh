@@ -18,7 +18,12 @@ conf=json.load(sys.stdin)
 stage=sys.argv[1]
 assert conf["name"]=="reklama-"+stage
 services=conf["services"]
-expected={"backend","frontend","db"}
+expected={"backend","frontend","db","redis"}
+assert not services["redis"].get("ports")
+assert conf["networks"]["auth"]["internal"]
+assert {n for n,s in services.items() if "auth" in s["networks"]}=={"backend","redis"}
+assert services["backend"]["environment"]["REDIS_URL"]=="redis://redis:6379/0"
+assert services["backend"]["depends_on"]["redis"]["condition"]=="service_healthy"
 if stage=="dev": expected.add("gateway")
 assert set(services)==expected
 for name,item in services.items():

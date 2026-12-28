@@ -86,8 +86,7 @@ test('режим: переключатель слева (или в шапке), 
   await expect(app).toHaveAttribute('data-mode', 'creator');
   expect((await (await page.request.get('/api/me')).json()).user.mode).toBe('creator');
   // стрелками — обратно в «Бизнес»
-  await modeSwitch(page).getByRole('radio', { name: 'Автор' }).focus();
-  await page.keyboard.press('ArrowLeft');
+  await modeSwitch(page).getByRole('radio', { name: 'Автор' }).press('ArrowLeft');
   await expect.poll(async () => (await (await page.request.get('/api/me')).json()).user.mode).toBe('business');
   await expect(page.getByRole('heading', { level: 1, name: 'Авторы' })).toBeVisible();
   const nav2 = page.locator('.rail-nav:visible, .bn:visible').first();
