@@ -76,6 +76,7 @@ jobs:
         run: |
           for f in deploy/*.sh; do bash -n "$f"; done
           bash deploy/verify-compose.sh
+          bash deploy/test-dev-https.sh
           bash deploy/check-edge.sh
       - name: Validate source and target
         if: github.event_name == 'pull_request'

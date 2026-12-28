@@ -47,3 +47,5 @@ jobs:
           HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
         run: bash deploy/send-release.sh dev
+      - name: Verify public DEV HTTPS, API and login page
+        run: bash deploy/check-dev-https.sh public
