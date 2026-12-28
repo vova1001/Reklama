@@ -1,0 +1,33 @@
+groups:
+  - name: dealdo-dev
+    rules:
+      - alert: CollectorStale
+        expr: absent(dealdo_sample_seconds) or time() - dealdo_sample_seconds > 150
+        for: 1m
+      - alert: MonitoringTargetDown
+        expr: up == 0
+        for: 2m
+      - alert: ServiceDown
+        expr: dealdo_up == 0
+        for: 1m
+      - alert: DiskFullSoon
+        expr: dealdo_disk_percent > 80
+        for: 5m
+      - alert: MemoryPressure
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.90
+        for: 5m
+      - alert: CPUHigh
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.85
+        for: 10m
+      - alert: TLSExpiry
+        expr: dealdo_certificate_days < 14
+        for: 2m
+      - alert: BackendErrors
+        expr: avg_over_time(dealdo_errors[5m]) / clamp_min(avg_over_time(dealdo_requests[5m]), 20) > 0.02
+        for: 3m
+      - alert: SlowAPI
+        expr: dealdo_p95_ms > 1000 and dealdo_requests >= 10
+        for: 5m
+      - alert: BackupStale
+        expr: time() - dealdo_backup_seconds > 90000
+        for: 5m

@@ -1,0 +1,6 @@
+.env
+alerts/
+data/
+telegram.*
+__pycache__/
+images.yml
