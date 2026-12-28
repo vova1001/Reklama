@@ -6,6 +6,7 @@ case "${1:-}" in
   prod) export BACK_PORT=28180 FRONT_PORT=24321 ;;
   *) exit 2 ;;
 esac
+if [[ $1 == dev && -z ${SSH_ORIGINAL_COMMAND:-} ]]; then read -r SSH_ORIGINAL_COMMAND; fi
 [[ ${SSH_ORIGINAL_COMMAND:-} =~ ^release\ ([a-f0-9]{40})\ ([a-f0-9]{40})$ ]] || exit 2
 tree=${BASH_REMATCH[1]}
 sha=${BASH_REMATCH[2]}
@@ -17,6 +18,13 @@ services=(db backend frontend)
 if [[ $1 == dev ]]; then
   compose+=(-f deploy/dev-vps.yml)
   services+=(gateway)
+  read -r actor
+  read -r token
+  export DOCKER_CONFIG
+  DOCKER_CONFIG=$(mktemp -d)
+  trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+  printf '%s\n' "$token" | docker login ghcr.io -u "$actor" --password-stdin
+  unset token
   images=()
   for part in backend frontend; do
     repo="ghcr.io/vova1001/reklama-$part"

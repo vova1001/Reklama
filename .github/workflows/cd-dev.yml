@@ -1,0 +1,43 @@
+name: CD DEV
+on: workflow_call
+permissions: { contents: read, packages: write }
+concurrency:
+  group: release-dev
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.VPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Publish images for the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in backend frontend; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$part:sha-$GITHUB_SHA"
+            docker build -t "$image" "./$part"
+            docker push "$image"
+          done
+  release:
+    needs: publish
+    permissions: { contents: read, packages: read }
+    environment: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Deliver tested tree to development
+        env:
+          READ_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USERNAME: ${{ vars.DEPLOY_USER }}
+          HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash deploy/send-release.sh dev
