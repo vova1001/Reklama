@@ -36,6 +36,7 @@ read -r tree BACK_IMAGE FRONT_IMAGE < current
 export BACK_IMAGE FRONT_IMAGE BACK_PORT=18180 FRONT_PORT=14321
 unset PUBLIC_URL
 compose=(docker compose -p reklama-dev -f docker-compose.prod.yml -f deploy/release.yml -f deploy/dev-vps.yml)
+if [[ -f deploy/storage.yml ]]; then compose+=(-f deploy/storage.yml); fi
 apply_url() {
   sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=$1|" .env || return 1
   grep -Fxq "PUBLIC_URL=$1" .env || return 1

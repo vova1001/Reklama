@@ -6,6 +6,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 git -C "$src" diff --quiet HEAD -- release.yml
 expected=$(git -C "$src" rev-parse 'HEAD^{tree}')
 cd /opt/reklama/dev
+[[ ! -f deploy/storage.yml ]] || { echo "Managed by DealDo edge"; exit 1; }
 exec 9>/opt/reklama/release.lock
 flock -w 600 9
 [[ -s current && -s .env && -s deploy/release.yml ]]
