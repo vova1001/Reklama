@@ -3,13 +3,14 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ! -e /opt/reklama/ops ]] || exit 1
 export COMPOSE_PROJECT_NAME=dealdo-ops-ci
 cd "$(dirname "$0")"
+python3 test_env.py
 python3 - <<'PY'
 from sample import event
 import json
 assert event('{"msg":"OTP 1234","email":"a@b.c"}','backend') is None
 assert event('{"msg":"http","path":"/api/me/token?key=secret","ms":9,"status":401}','backend') == dict(service="backend",group="/api/me",ms=9,status=401)
 assert 'secret' not in str(event('{"level":"ERROR","err":"secret"}','backend'))
-assert len(json.load(open('dashboards/dealdo.json'))['panels']) == 21
+assert len(json.load(open('dashboards/dealdo.json'))['panels']) == 22
 PY
 tmp=$(mktemp -d)
 git -C ../.. archive HEAD:deploy/ops | tar -x -C "$tmp"
@@ -39,6 +40,8 @@ sed "s/install -m 400 -o 65534/install -m 644/" configure.sh | bash
 docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
 cp "$tmp/alerts/test.yml" alerts/alertmanager.yml
 python3 sample.py
+grep -Fxq 'dealdo_enabled{env="prod"} 0' data/metrics/sample.prom
+grep -Eq '^dealdo_sample_seconds\{env="dev"\} [1-9]' data/metrics/sample.prom
 for i in {1..15}; do
   if docker compose exec -T prometheus promtool query instant http://localhost:9090 'count(up == 1)' | grep -q '=> 5 ' &&
      docker compose exec -T prometheus promtool query instant http://localhost:9090 dealdo_sample_seconds | grep -q '=>'; then

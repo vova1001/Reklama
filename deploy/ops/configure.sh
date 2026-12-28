@@ -3,8 +3,8 @@ set -euo pipefail
 umask 077
 mkdir -p alerts data/{metrics,events}
 chmod 755 alerts data/{metrics,events}
-touch data/events/dev.log
-chmod 644 data/events/dev.log
+touch data/events/{dev,prod}.log
+chmod 644 data/events/{dev,prod}.log
 if [[ ! -s .env ]]; then
   printf 'OPS_PASSWORD=%s\nOPS_SECRET=%s\n' "$(openssl rand -hex 20)" "$(openssl rand -hex 32)" > .env
 fi
@@ -20,7 +20,7 @@ if [[ -f telegram.token && -f telegram.chat ]]; then
         chat_id: $chat
         send_resolved: true
         parse_mode: HTML
-        message: 'DealDo DEV {{ .Status }} — {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} https://admin.dev.dealdo.site/'
+        message: 'DealDo {{ .CommonLabels.env }} {{ .Status }} — {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} https://grafana.dealdo.site/'
 CFG
 fi
 chmod 644 alerts/alertmanager.yml

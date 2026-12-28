@@ -13,8 +13,8 @@ services:
     ports: ["127.0.0.1:13000:3000"]
     networks: [metrics, entry]
     environment:
-      GF_SERVER_ROOT_URL: https://admin.dev.dealdo.site/
-      GF_SERVER_DOMAIN: admin.dev.dealdo.site
+      GF_SERVER_ROOT_URL: https://grafana.dealdo.site/
+      GF_SERVER_DOMAIN: grafana.dealdo.site
       GF_SECURITY_ADMIN_USER: techlead
       GF_SECURITY_ADMIN_PASSWORD: ${OPS_PASSWORD:?}
       GF_SECURITY_SECRET_KEY: ${OPS_SECRET:?}

@@ -2,7 +2,7 @@ groups:
   - name: dealdo-dev
     rules:
       - alert: CollectorStale
-        expr: absent(dealdo_sample_seconds) or time() - dealdo_sample_seconds > 150
+        expr: absent(dealdo_sample_seconds{env="dev"}) or time() - dealdo_sample_seconds > 150
         for: 1m
       - alert: MonitoringTargetDown
         expr: up == 0

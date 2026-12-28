@@ -1,4 +1,4 @@
-admin.dev.dealdo.site {
+grafana.dealdo.site {
 	header X-Robots-Tag "noindex, nofollow, noarchive"
 	header X-Content-Type-Options nosniff
 	reverse_proxy 127.0.0.1:13000

@@ -15,7 +15,7 @@ routes=/opt/reklama/edge/routes
 dir=/opt/reklama/ops
 edge=(docker compose -p dealdo-edge -f /opt/reklama/edge/edge.yml)
 [[ -f $routes/Caddyfile && -f dev/deploy/storage.yml ]]
-[[ $(getent ahostsv4 admin.dev.dealdo.site | awk '{print $1}' | sort -u) == 68.164.180.64 ]]
+[[ $(getent ahostsv4 grafana.dealdo.site | awk '{print $1}' | sort -u) == 68.164.180.64 ]] || { echo "DNS required: grafana.dealdo.site A 68.164.180.64"; exit 1; }
 if [[ ! -e $dir/.env ]]; then
   if ss -H -ltn 'sport = :13000' | grep .; then echo 'Port in use'; exit 1; fi
 fi
@@ -30,27 +30,28 @@ chmod 644 *.yml config.alloy provisioning/*/*.yml dashboards/*.json
 bash configure.sh
 docker compose config -q
 docker compose pull
-docker compose up -d
+docker compose up -d --force-recreate
 bash check.sh
 install -m 644 dealdo-sample.service dealdo-sample.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now dealdo-sample.timer
 systemctl start dealdo-sample.service
 test -s data/metrics/sample.prom
-if ! grep -Fxq 'admin.dev.dealdo.site {' "$routes/Caddyfile"; then
+grep -Eq '^dealdo_sample_seconds\{env="dev"\} [1-9]' data/metrics/sample.prom
+if ! grep -Fxq 'grafana.dealdo.site {' "$routes/Caddyfile"; then
   cp "$routes/Caddyfile" Caddyfile.before
   bash portal.sh Caddyfile.before "$routes/next.Caddyfile"
   "${edge[@]}" run --rm --no-deps edge caddy validate --config /etc/caddy/next.Caddyfile --adapter caddyfile
   mv "$routes/next.Caddyfile" "$routes/Caddyfile"
   if ! "${edge[@]}" restart edge ||
      ! curl -fsS --retry 12 --retry-all-errors --retry-delay 2 --max-time 10 https://dev.dealdo.site/healthz >/dev/null ||
-     ! curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 https://admin.dev.dealdo.site/login >/dev/null; then
+     ! curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 https://grafana.dealdo.site/login >/dev/null; then
     cp Caddyfile.before "$routes/Caddyfile"
     "${edge[@]}" restart edge
     echo 'Previous routes restored'
     exit 1
   fi
 fi
-curl -fsS --max-time 12 https://admin.dev.dealdo.site/api/health | grep -q '"ok"'
-[[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://admin.dev.dealdo.site/api/user) == 401 ]]
-echo 'OK https://admin.dev.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'
+curl -fsS --max-time 12 https://grafana.dealdo.site/api/health | grep -q '"ok"'
+[[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://grafana.dealdo.site/api/user) == 401 ]]
+echo 'OK https://grafana.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'

@@ -1,5 +1,5 @@
 [Unit]
-Description=DealDo DEV sanitized telemetry
+Description=DealDo DEV + PROD sanitized telemetry
 After=docker.service network-online.target
 
 [Service]

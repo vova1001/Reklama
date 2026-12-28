@@ -1,5 +1,5 @@
 [Unit]
-Description=Sample DealDo DEV and host status
+Description=Sample DealDo DEV + PROD and host status
 
 [Timer]
 OnBootSec=45
