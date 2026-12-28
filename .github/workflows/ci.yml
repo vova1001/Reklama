@@ -5,6 +5,8 @@ on:
   push:
     branches: [main, dev]
 
+permissions: { contents: read }
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -88,40 +90,14 @@ jobs:
             [[ "$SOURCE" =~ ^(feature|fix|chore|refactor|hotfix)/[0-9]+-[a-z0-9-]+$ ]]
           fi
 
-  delivery:
+  cd-dev:
     needs: [route, backend, frontend, e2e]
-    if: github.event_name == 'push' && vars.VPS_ENABLED == 'true' && (github.ref_name == 'dev' || vars.PROD_ENABLED == 'true')
-    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
-    concurrency: release-${{ github.ref_name }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Publish DEV images or promote the accepted tree
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HOST: ${{ vars.DEPLOY_HOST }}
-          USERNAME: ${{ vars.DEPLOY_USER }}
-          HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          : "${HOST:?}" "${USERNAME:?}" "${HOST_KEYS:?}" "${DEPLOY_KEY:?}"
-          test "$(git ls-remote https://github.com/$GITHUB_REPOSITORY.git refs/heads/$GITHUB_REF_NAME | cut -f1)" = "$GITHUB_SHA"
-          tree=$(git rev-parse HEAD^{tree})
-          if [[ "$GITHUB_REF_NAME" == dev ]]; then
-            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-            for part in backend frontend; do
-              image="ghcr.io/${GITHUB_REPOSITORY,,}-$part:sha-$GITHUB_SHA"
-              docker build -t "$image" "./$part"
-              docker push "$image"
-            done
-          fi
-          umask 077
-          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/hosts"
-          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" "$USERNAME@$HOST" "release $tree $GITHUB_SHA"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.VPS_ENABLED == 'true'
+    permissions: { contents: read, packages: write }
+    uses: ./.github/workflows/cd-dev.yml
+
+  cd-prod:
+    needs: [route, backend, frontend, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_ENABLED == 'true' && vars.PROD_ENABLED == 'true'
+    permissions: { contents: read, packages: read }
+    uses: ./.github/workflows/cd-prod.yml
