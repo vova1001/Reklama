@@ -46,9 +46,9 @@ apply_pair() {
     curl --max-time 10 -fsS "http://127.0.0.1:$BACK_PORT/healthz" &&
     curl --max-time 10 -fsS "http://127.0.0.1:$FRONT_PORT/robots.txt" || return 1
   if [[ $BACK_PORT == 18180 ]]; then
-    "${compose[@]}" restart gateway &&
-      curl --retry 5 --retry-connrefused --max-time 10 -fsS http://127.0.0.1:18080/healthz &&
-      curl --max-time 15 -fsS http://127.0.0.1:18080/ -o /dev/null
+    "${compose[@]}" exec -T gateway nginx -s reload &&
+      curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 40 --max-time 10 -fsS http://127.0.0.1:18080/healthz &&
+      curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 40 --max-time 15 -fsS http://127.0.0.1:18080/ -o /dev/null
   fi
 }
 if ! apply_pair "$back" "$front"; then
