@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/redis/go-redis/v9"
 
 	"ohvat/backend/internal/domain"
 	"ohvat/backend/internal/store"
@@ -22,8 +23,9 @@ type DB interface {
 
 // Auth — пользователи, способы входа, коды из письма и сессии в PostgreSQL. SQL — только в queries/auth.sql.
 type Auth struct {
-	db DB
-	q  *store.Queries
+	db  DB
+	q   *store.Queries
+	rdb *redis.Client
 }
 
 // NewAuth создаёт репозиторий входа.
@@ -129,6 +131,13 @@ func (r *Auth) CodeStatsByIP(ctx context.Context, ip string, since time.Time) (d
 
 // CreateCode — гасит прежние коды почты и записывает новый.
 func (r *Auth) CreateCode(ctx context.Context, c domain.NewLoginCode) error {
+	if r.rdb != nil {
+		ref := newReference()
+		if err := r.putTicket(ctx, codeKey(ref), c.CodeHash, c.ExpiresAt); err != nil {
+			return err
+		}
+		c.CodeHash = ref
+	}
 	err := r.inTx(ctx, func(q *store.Queries) error {
 		if err := q.ConsumeActiveCodes(ctx, store.ConsumeActiveCodesParams{Email: c.Email, ConsumedAt: ts(c.CreatedAt)}); err != nil {
 			return err
@@ -145,6 +154,12 @@ func (r *Auth) ActiveCode(ctx context.Context, email string, now time.Time) (dom
 	c, err := r.q.GetActiveCode(ctx, store.GetActiveCodeParams{Email: email, ExpiresAt: ts(now)})
 	if err != nil {
 		return domain.LoginCode{}, dbErr("код", err)
+	}
+	if r.rdb != nil {
+		c.CodeHash, err = r.ticket(ctx, codeKey(c.CodeHash))
+		if err != nil {
+			return domain.LoginCode{}, err
+		}
 	}
 	return domain.LoginCode{
 		ID: c.ID, Email: c.Email, CodeHash: c.CodeHash, Attempts: int(c.Attempts),
@@ -174,19 +189,43 @@ func (r *Auth) DeleteCodesBefore(ctx context.Context, t time.Time) (int64, error
 
 // CreateSession — новая сессия (хеш токена).
 func (r *Auth) CreateSession(ctx context.Context, userID int64, tokenHash []byte, expires time.Time) error {
+	if r.rdb != nil {
+		ref := newReference()
+		if err := r.putTicket(ctx, sessionKey(tokenHash), ref, expires); err != nil {
+			return err
+		}
+		tokenHash = ref
+	}
 	err := r.q.CreateSession(ctx, store.CreateSessionParams{UserID: userID, TokenHash: tokenHash, ExpiresAt: ts(expires)})
 	return dbErr("новая сессия", err)
 }
 
 // SessionUser — пользователь действующей сессии.
 func (r *Auth) SessionUser(ctx context.Context, tokenHash []byte, now time.Time) (domain.User, error) {
+	tokenHash, err := r.sessionRef(ctx, tokenHash)
+	if err != nil {
+		return domain.User{}, err
+	}
 	u, err := r.q.GetSessionUser(ctx, store.GetSessionUserParams{TokenHash: tokenHash, ExpiresAt: ts(now)})
 	return userOf(u), dbErr("сессия", err)
 }
 
 // DeleteSession — выход.
 func (r *Auth) DeleteSession(ctx context.Context, tokenHash []byte) error {
-	return dbErr("выход", r.q.DeleteSession(ctx, tokenHash))
+	ref, err := r.sessionRef(ctx, tokenHash)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := r.q.DeleteSession(ctx, ref); err != nil {
+		return dbErr("выход", err)
+	}
+	if r.rdb != nil {
+		return r.rdb.Del(ctx, sessionKey(tokenHash)).Err()
+	}
+	return nil
 }
 
 // DeleteExpiredSessions — удалить истёкшие сессии.
@@ -245,6 +284,10 @@ func nonNil(s []string) []string {
 
 // SessionMFA — когда в этой сессии подтверждена 2FA (nil — не подтверждена); сессии нет — ErrNotFound.
 func (r *Auth) SessionMFA(ctx context.Context, tokenHash []byte, now time.Time) (*time.Time, error) {
+	tokenHash, err := r.sessionRef(ctx, tokenHash)
+	if err != nil {
+		return nil, err
+	}
 	row, err := r.q.GetSessionMFA(ctx, store.GetSessionMFAParams{TokenHash: tokenHash, Now: ts(now)})
 	if err != nil {
 		return nil, dbErr("2FA сессии", err)
@@ -254,6 +297,10 @@ func (r *Auth) SessionMFA(ctx context.Context, tokenHash []byte, now time.Time) 
 
 // SetSessionMFA — отметить подтверждение 2FA в сессии; сессии нет — ErrNotFound.
 func (r *Auth) SetSessionMFA(ctx context.Context, tokenHash []byte, at, now time.Time) error {
+	tokenHash, err := r.sessionRef(ctx, tokenHash)
+	if err != nil {
+		return err
+	}
 	n, err := r.q.SetSessionMFA(ctx, store.SetSessionMFAParams{TokenHash: tokenHash, MfaAt: ts(at), Now: ts(now)})
 	if err != nil {
 		return dbErr("2FA сессии", err)

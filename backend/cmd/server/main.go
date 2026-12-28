@@ -85,7 +85,12 @@ func run(log *slog.Logger) error {
 		gp = google.New(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURL())
 	}
 
-	authRepo := repository.NewAuth(pool)
+	lims := newLimiters(ctx, cfg, log)
+	defer lims.close()
+	if cfg.RedisURL != "" && lims.rdb == nil {
+		return errors.New("Redis для авторизации недоступен")
+	}
+	authRepo := repository.NewAuthWithRedis(pool, lims.rdb)
 	tgRepo := repository.NewTelegram(pool)
 
 	// бот Telegram: клиент Bot API → очередь отправки (лимиты Telegram) → уведомления и сервис бота
@@ -154,10 +159,6 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-
-	// лимиты: Redis (REDIS_URL) — общие для всех серверов, при сбое Redis — в памяти; без Redis — в памяти
-	lims := newLimiters(ctx, cfg, log)
-	defer lims.close()
 
 	// черновики форм редактора: Redis (REDIS_URL), при сбое и без него — PostgreSQL
 	draftsPG := repository.NewDraftsPG(pool)
@@ -261,17 +262,15 @@ func (l *limiters) close() {
 	}
 }
 
-// newLimiters — правила лимитов из настроек. REDIS_URL задан, но Redis недоступен при старте — сервер
-// запускается с лимитами в памяти (и пишет предупреждение), а не падает.
 func newLimiters(ctx context.Context, cfg config.Config, log *slog.Logger) *limiters {
 	out := &limiters{}
 	if cfg.RedisURL != "" {
 		rdb, err := ratelimit.Connect(ctx, cfg.RedisURL)
 		if err != nil {
-			log.Warn("лимиты: Redis недоступен — считаю в памяти процесса", "err", err)
+			log.Error("Redis недоступен", "err", err)
 		} else {
 			out.rdb = rdb
-			log.Info("лимиты: Redis")
+			log.Info("Redis: сессии, коды входа и лимиты")
 		}
 	}
 	mk := func(prefix string, r ratelimit.Rate) ratelimit.Limiter {
