@@ -1,4 +1,4 @@
-# DealDo DEV monitoring
+# DealDo DEV + PROD monitoring
 
 After successful DEV CD run as root in the matching dev checkout:
 
@@ -6,7 +6,7 @@ After successful DEV CD run as root in the matching dev checkout:
 
 This restarts edge once on first activation. The previous routes are saved at
 /opt/reklama/ops/Caddyfile.before. Keep private files out of the checkout.
-At https://admin.dev.dealdo.site sign in as techlead. Read the initial
+At https://grafana.dealdo.site sign in as techlead. Read the initial
 password privately with the command below and change it in Grafana. Changing
 .env afterwards does not rotate the stored Grafana password.
 
@@ -31,3 +31,11 @@ The sampler uses a bounded window of container logs (last 10k lines per service,
 at most 120s). Rates, p95 and browser error counts are estimates. Browser reports
 are untrusted. Loki receives selected fields only. Checks run on this host.
 Use an independent external HTTPS monitor for host or network loss.
+
+Point grafana.dealdo.site to 68.164.180.64 before installing. The installer
+also migrates the original admin.dev route and keeps existing Grafana volumes.
+The env selector filters metrics, events and alerts. VPS and monitoring
+targets are shared. PROD starts sampling on the first successful prod/current
+release marker, independent of container health. Before that it stays disabled.
+The production backup marker is data/prod-backup-ok. Object storage checks
+follow deploy/storage.yml. Selecting an environment is not an access boundary.
