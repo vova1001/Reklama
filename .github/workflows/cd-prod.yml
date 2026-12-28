@@ -1,12 +1,18 @@
 name: CD PROD
-on: workflow_call
+on:
+  push:
+    branches: [main]
 permissions: { contents: read, packages: read }
 concurrency:
   group: release-prod
   cancel-in-progress: false
 
 jobs:
+  checks:
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
   release:
+    needs: checks
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_ENABLED == 'true' && vars.PROD_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30

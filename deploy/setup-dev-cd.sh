@@ -87,7 +87,7 @@ gh secret set DEPLOY_KEY -R "$repo" --env development < "$tmp/dev"
 install -m 644 "$tmp/authorized_keys" /var/lib/reklama-dev/.ssh/authorized_keys
 gh variable set VPS_ENABLED -R "$repo" --body true
 echo 'DEV configured. PROD activation unchanged.'
-run=$(gh api "repos/$repo/actions/runs?branch=dev&event=push&head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | select(.path==".github/workflows/ci.yml" and .conclusion=="success") | .id' | head -1)
+run=$(gh api "repos/$repo/actions/runs?branch=dev&event=push&head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | select(.path==".github/workflows/cd-dev.yml" and .conclusion=="success") | .id' | head -1)
 if [[ -n "$run" ]]; then
   gh api -X POST "repos/$repo/actions/runs/$run/rerun" --silent
   echo "https://github.com/$repo/actions/runs/$run"
