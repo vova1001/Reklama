@@ -7,7 +7,7 @@ services:
     mem_limit: 1g
     environment:
       APP_ENV: development
-      PUBLIC_URL: http://localhost:18080
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:18080}
       MEDIA_STORE: postgres
       TELEGRAM_BOT_TOKEN: ""
       TELEGRAM_BOT_NAME: ""
@@ -16,7 +16,7 @@ services:
     cpus: 0.50
     mem_limit: 768m
     environment:
-      PUBLIC_URL: http://localhost:18080
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:18080}
   gateway:
     image: nginx:stable-alpine
     cpus: 0.15
