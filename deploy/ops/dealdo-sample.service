@@ -1,0 +1,15 @@
+[Unit]
+Description=DealDo DEV sanitized telemetry
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/reklama/ops
+ExecStart=/usr/bin/python3 -B /opt/reklama/ops/sample.py
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/reklama/ops/data

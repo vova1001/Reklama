@@ -92,3 +92,11 @@ jobs:
           else
             [[ "$SOURCE" =~ ^(feature|fix|chore|refactor|hotfix)/[0-9]+-[a-z0-9-]+$ ]]
           fi
+
+  monitoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: bash deploy/ops/ci.sh
