@@ -1,0 +1,77 @@
+{
+	admin off
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+(site) {
+	import common
+	request_body /api/me/media {
+		max_size 11MiB
+	}
+	request_body /api/me/media/video {
+		max_size 510MiB
+	}
+	@backend path /api /api/* /healthz /media/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:{args[0]} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{args[1]} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
+
+(files) {
+	import common
+	@assets {
+		method GET HEAD
+		path /_next/static/* /fonts/* /img/*
+	}
+	handle @assets {
+		header >Cache-Control "public, max-age=3600"
+		reverse_proxy 127.0.0.1:{args[0]} {
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+dev.dealdo.site {
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	import site 18180 14321
+}
+
+api.dev.dealdo.site {
+	redir /api/* https://dev.dealdo.site{uri} 307
+	redir /healthz https://dev.dealdo.site/healthz 307
+	respond 404
+}
+
+cdn.dev.dealdo.site {
+	import files 14321
+}
+
+www.dealdo.site {
+	redir https://dealdo.site{uri} 308
+}
+
+s3.dev.dealdo.site, admin.dev.dealdo.site, s3.dealdo.site, admin.dealdo.site {
+	respond 404
+}
+
+import production.caddy

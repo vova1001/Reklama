@@ -70,10 +70,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: backend/go.mod, cache-dependency-path: backend/go.sum }
       - name: Validate isolated VPS stacks
         run: |
           for f in deploy/*.sh; do bash -n "$f"; done
           bash deploy/verify-compose.sh
+          bash deploy/check-edge.sh
       - name: Validate source and target
         if: github.event_name == 'pull_request'
         env:

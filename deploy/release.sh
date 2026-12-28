@@ -40,6 +40,7 @@ else
 fi
 [[ $back =~ ^ghcr.io/vova1001/reklama-backend@sha256:[a-f0-9]{64}$ ]]
 [[ $front =~ ^ghcr.io/vova1001/reklama-frontend@sha256:[a-f0-9]{64}$ ]]
+if [[ -f deploy/storage.yml ]]; then compose+=(-f deploy/storage.yml); fi
 apply_pair() {
   export BACK_IMAGE="$1" FRONT_IMAGE="$2"
   "${compose[@]}" up --no-build -d --wait --wait-timeout 150 "${services[@]}" &&
