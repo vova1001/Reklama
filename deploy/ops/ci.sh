@@ -12,6 +12,8 @@ assert 'secret' not in str(event('{"level":"ERROR","err":"secret"}','backend'))
 assert len(json.load(open('dashboards/dealdo.json'))['panels']) == 21
 PY
 tmp=$(mktemp -d)
+git -C ../.. archive HEAD:deploy/ops | tar -x -C "$tmp"
+cmp install.sh "$tmp/install.sh"
 trap 'docker compose down -v; rm -rf "$tmp"' EXIT
 bash configure.sh
 bash portal.sh ../DealDo.Caddyfile "$tmp/Caddyfile"
@@ -23,10 +25,9 @@ s=json.load(sys.stdin)["services"]
 assert all(not v.get("ports") for k,v in s.items() if k!="grafana")
 assert s["grafana"]["ports"][0]["host_ip"]=="127.0.0.1"'
 docker compose up -d
-for image in grafana/grafana grafana/loki grafana/alloy; do docker image inspect --format "{{index .RepoDigests 0}}" "$image"; done
 bash check.sh
 password=$(sed -n "s/^OPS_PASSWORD=//p" .env)
-printf 'user = "techlead:%s"\n' "$password" | curl -fsS --config - http://127.0.0.1:13000/api/dashboards/uid/dealdo-dev | grep -q "DealDo"
+printf 'user = "techlead:%s"\n' "$password" | curl -fsS --config - http://127.0.0.1:13000/api/dashboards/uid/dealdo-dev | grep "DealDo" >/dev/null
 docker compose exec -T prometheus promtool check config /etc/prometheus/prom.yml
 docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
 mkdir -p "$tmp/alerts"

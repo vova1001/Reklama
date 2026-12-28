@@ -111,6 +111,7 @@ def main():
             return False
         return subprocess.check_output(["curl", "--noproxy", "*", "--max-time", "5", "-s", "-I",
             "-o", "/dev/null", "-w", "%{http_code}", "--aws-sigv4", "aws:amz:us-east-1:s3",
+            "-H", "x-amz-content-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "--config", "-", f"http://{ip}:8333/dealdo-dev"], input=f'user = "{auth}"\n'.encode()) == b"200"
 
     check("s3-bucket", storage)

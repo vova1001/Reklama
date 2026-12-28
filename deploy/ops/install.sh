@@ -24,7 +24,7 @@ fi
 install -d -m 700 "$dir"
 cd "$dir"
 # Only tracked files, excluding any local credentials or generated data.
-git -C "$src" archive HEAD:deploy/ops | tar -x --no-same-owner --no-same-permissions
+git -C "$src/../.." archive HEAD:deploy/ops | tar -x --no-same-owner --no-same-permissions
 chmod 755 provisioning provisioning/* dashboards
 chmod 644 *.yml config.alloy provisioning/*/*.yml dashboards/*.json
 bash configure.sh

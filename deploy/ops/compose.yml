@@ -8,7 +8,7 @@ x-default: &default
 services:
   grafana:
     <<: *default
-    image: grafana/grafana:latest
+    image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     mem_limit: 512m
     ports: ["127.0.0.1:13000:3000"]
     networks: [metrics, entry]
@@ -43,13 +43,13 @@ services:
     volumes: ["./data/metrics:/metrics:ro"]
   loki:
     <<: *default
-    image: grafana/loki:latest
+    image: grafana/loki@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     mem_limit: 512m
     command: ["-config.file=/etc/loki/ops.yml"]
     volumes: ["./loki.yml:/etc/loki/ops.yml:ro","logs:/loki"]
   alloy:
     <<: *default
-    image: grafana/alloy:latest
+    image: grafana/alloy@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
     mem_limit: 192m
     command: ["run","--disable-reporting","--storage.path=/var/lib/alloy","/etc/alloy/config.alloy"]
     volumes: ["./config.alloy:/etc/alloy/config.alloy:ro","./data/events:/events:ro","positions:/var/lib/alloy"]
