@@ -1,6 +1,7 @@
 """One host-side snapshot. No Docker API or raw logs shared with containers."""
 import json
 import math
+import re
 import os
 from pathlib import Path
 import shutil
@@ -28,6 +29,8 @@ def event(line, service):
         return None
     if service == "backend" and row.get("msg") == "http":
         path = str(row.get("path", "")).split("?")[0]
+        if path == "/api/telemetry/js-error" and row.get("status") == 204:
+            return dict(service="browser", event="js_error")
         group = next((p for p in ("/api/auth", "/api/admin", "/api/me", "/api/tasks", "/media") if path.startswith(p + "/") or path == p), "other")
         status, ms = row.get("status"), row.get("ms")
         if type(status) is int and 100 <= status <= 599 and type(ms) is int and 0 <= ms < 86400000:
@@ -100,6 +103,17 @@ def main():
                 metric("certificate_days", (ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"]) - now) / 86400)
         return True
 
+    def storage():
+        ip = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", SERVICES["objects"])
+        config = dict(line.split("=", 1) for line in Path("/opt/reklama/dev/.env").read_text().splitlines() if line.startswith("STORAGE_"))
+        auth = config["STORAGE_ACCESS_KEY"] + ":" + config["STORAGE_SECRET_KEY"]
+        if not re.fullmatch(r"[a-zA-Z0-9]+:[a-zA-Z0-9]+", auth) or not re.fullmatch(r"[0-9.]+", ip):
+            return False
+        return subprocess.check_output(["curl", "--noproxy", "*", "--max-time", "5", "-s", "-I",
+            "-o", "/dev/null", "-w", "%{http_code}", "--aws-sigv4", "aws:amz:us-east-1:s3",
+            "--config", "-", f"http://{ip}:8333/dealdo-dev"], input=f'user = "{auth}"\n'.encode()) == b"200"
+
+    check("s3-bucket", storage)
     check("postgres-query", db)
     check("redis-info", redis)
     check("tls", cert)
@@ -123,6 +137,7 @@ def main():
                     if len(events) < 500 or item.get("status", 500) >= 500:
                         events.append(item)
         metric("up", int(proc.returncode == 0), service + "-logs")
+    metric("js_errors", sum(e.get("service") == "browser" for e in events))
     metric("requests", len(durations))
     metric("errors", errors)
     metric("rps", len(durations) / max(1, now - since))

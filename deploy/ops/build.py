@@ -42,6 +42,7 @@ for i,(title,expr,unit,label) in enumerate([
     ("Активные оповещения",'ALERTS{alertstate="firing"}',"short","{{alertname}} {{service}}"),
     ("Самопроверка мониторинга","up","short","{{instance}}")]):
     panel(i%3*8,10+i//3*7,8,7,title,expr,unit,label=label)
-panel(0,38,24,10,"События · без параметров запроса и содержимого ошибок",'{job="dealdo"}',"short","logs")
+panel(0,38,8,10,"Ошибки браузера · страницы за интервал","dealdo_js_errors",label="JS")
+panel(8,38,16,10,"События · без параметров запроса и содержимого ошибок",'{job="dealdo"}',"short","logs")
 Path("dashboards/dealdo.json").write_text(json.dumps(dict(title="DealDo · DEV",uid="dealdo-dev",schemaVersion=39,version=1,
     refresh="30s",time={"from":"now-3h","to":"now"},panels=panels), ensure_ascii=False))

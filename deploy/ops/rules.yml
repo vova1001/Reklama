@@ -31,3 +31,6 @@ groups:
       - alert: BackupStale
         expr: time() - dealdo_backup_seconds > 90000
         for: 5m
+      - alert: BrowserErrors
+        expr: dealdo_js_errors >= 5
+        for: 2m

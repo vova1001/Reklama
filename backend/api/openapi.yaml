@@ -39,6 +39,14 @@ info:
 servers:
   - url: http://localhost:8000
 paths:
+  /api/telemetry/js-error:
+    post:
+      summary: Ошибка JavaScript на странице (без тела, только с Origin сайта)
+      operationId: reportBrowserError
+      responses:
+        "204": {description: Принято}
+        "400": {description: Неверный Origin или непустое тело}
+        "429": {description: Слишком много запросов}
   /healthz:
     get:
       summary: Живость сервера и базы

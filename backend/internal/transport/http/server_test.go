@@ -119,3 +119,25 @@ func TestRecover(t *testing.T) {
 		t.Errorf("паника → 500, получили %d", rec.Code)
 	}
 }
+
+func TestBrowserErrorCounter(t *testing.T) {
+	const origin = "https://dev.dealdo.site"
+	s := New(Services{}, Options{Origin: origin}).Routes()
+	for _, tc := range []struct {
+		source, body string
+		want         int
+	}{
+		{origin, "", 204},
+		{origin, "private", 400},
+		{"https://other.invalid", "", 400},
+		{"", "", 400},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/telemetry/js-error", strings.NewReader(tc.body))
+		req.Header.Set("Origin", tc.source)
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("got %d, want %d", rec.Code, tc.want)
+		}
+	}
+}
