@@ -88,7 +88,7 @@ func run(log *slog.Logger) error {
 	lims := newLimiters(ctx, cfg, log)
 	defer lims.close()
 	if cfg.RedisURL != "" && lims.rdb == nil {
-		return errors.New("Redis для авторизации недоступен")
+		return errors.New("для авторизации требуется подключение к Redis")
 	}
 	authRepo := repository.NewAuthWithRedis(pool, lims.rdb)
 	tgRepo := repository.NewTelegram(pool)

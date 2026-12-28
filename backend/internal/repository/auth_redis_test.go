@@ -63,6 +63,16 @@ func TestRedisAuth(t *testing.T) {
 	if err := r.CreateSession(ctx, u.ID, hash, exp); err != nil {
 		t.Fatal(err)
 	}
+	if err := client.Del(ctx, key).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SessionUser(ctx, hash, now); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing Redis ticket %v", err)
+	}
+	hash = []byte(rand.Text())
+	if err := r.CreateSession(ctx, u.ID, hash, exp); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.DeleteUserSessions(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
