@@ -27,14 +27,14 @@ func TestLoad(t *testing.T) {
 				t.Error("предупреждение про AUTH_SECRET")
 			}
 		}},
-		{name: "бой: адрес и ключи", env: map[string]string{"APP_ENV": "production", "DATABASE_URL": "x", "PUBLIC_URL": "https://ohvat.ru/",
+		{name: "бой: адрес и ключи", env: map[string]string{"APP_ENV": "production", "DATABASE_URL": "x", "PUBLIC_URL": "https://dealdo.test/",
 			"AUTH_SECRET": strings.Repeat("s", 32), "RESEND_API_KEY": "re_x", "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "sec",
 			"TELEGRAM_BOT_TOKEN": "1:x", "TELEGRAM_BOT_NAME": "@reklama_auth_bot", "TELEGRAM_WEBHOOK_SECRET": "s3cr-et_X", "RATE_LIMIT_RPS": "0.5"},
 			check: func(t *testing.T, c Config) {
-				if c.PublicURL != "https://ohvat.ru" || !c.SecureCookies() || c.Origin() != "https://ohvat.ru" ||
-					c.GoogleRedirectURL() != "https://ohvat.ru/api/auth/google/callback" || !c.GoogleEnabled() ||
+				if c.PublicURL != "https://dealdo.test" || !c.SecureCookies() || c.Origin() != "https://dealdo.test" ||
+					c.GoogleRedirectURL() != "https://dealdo.test/api/auth/google/callback" || !c.GoogleEnabled() ||
 					c.MailProvider != MailResend || c.TelegramBotName != "reklama_auth_bot" || c.RateRPS != 0.5 ||
-					!c.BotEnabled() || c.TelegramMode != TelegramWebhook || c.TelegramWebhookURL() != "https://ohvat.ru/api/telegram/webhook" ||
+					!c.BotEnabled() || c.TelegramMode != TelegramWebhook || c.TelegramWebhookURL() != "https://dealdo.test/api/telegram/webhook" ||
 					c.TelegramLoginTTL != 5*time.Minute || c.TelegramLoginPerIP != 30 || c.TelegramSendRPS != 25 {
 					t.Errorf("%+v", c)
 				}
@@ -151,24 +151,6 @@ func TestLimitsAndRedis(t *testing.T) {
 	for k, v := range map[string]string{"RATE_LIMIT_USER_RPS": "0", "TELEGRAM_WEBHOOK_RPS": "abc", "REDIS_URL": "http://redis"} {
 		if _, err := load(env(set(k, v))); err == nil || !strings.Contains(err.Error(), k) {
 			t.Errorf("%s=%s: %v", k, v, err)
-		}
-	}
-}
-
-func TestKeepAlive(t *testing.T) {
-	base := map[string]string{"DATABASE_URL": "postgres://x"}
-	if cfg, err := load(env(base)); err != nil || cfg.KeepAliveURL != "" {
-		t.Fatalf("по умолчанию выключено: %v %q", err, cfg.KeepAliveURL)
-	}
-	with := func(v string) map[string]string {
-		return map[string]string{"DATABASE_URL": "postgres://x", "KEEPALIVE_URL": v}
-	}
-	if cfg, err := load(env(with(" https://ohvat.onrender.com/ "))); err != nil || cfg.KeepAliveURL != "https://ohvat.onrender.com" {
-		t.Errorf("адрес: %v %q", err, cfg.KeepAliveURL)
-	}
-	for _, v := range []string{"ohvat.ru", "ftp://ohvat.ru", "https://ohvat.ru/healthz", "https://u:p@ohvat.ru"} {
-		if _, err := load(env(with(v))); err == nil || !strings.Contains(err.Error(), "KEEPALIVE_URL") {
-			t.Errorf("%q: %v", v, err)
 		}
 	}
 }

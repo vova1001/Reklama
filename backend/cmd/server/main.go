@@ -22,7 +22,6 @@ import (
 	"ohvat/backend/internal/domain"
 	"ohvat/backend/internal/gateway/google"
 	"ohvat/backend/internal/gateway/imaging"
-	"ohvat/backend/internal/gateway/keepalive"
 	"ohvat/backend/internal/gateway/mail"
 	"ohvat/backend/internal/gateway/platforms/httpx"
 	tgverify "ohvat/backend/internal/gateway/platforms/telegram"
@@ -223,11 +222,6 @@ func run(log *slog.Logger) error {
 	g.Go(func() error { drafts.RunCleanup(gctx, draftsPG, time.Hour, log); return nil })
 	g.Go(func() error { social.RunRefresher(gctx, 10*time.Minute); return nil })
 	g.Go(func() error { adm.review.Run(gctx); return nil })
-	if cfg.KeepAliveURL != "" { // самопинг через публичный адрес: бесплатный хостинг не усыпляет сервис
-		ka := service.KeepAlive{Prober: keepalive.New(cfg.KeepAliveURL), Every: 10 * time.Minute, Timeout: 30 * time.Second, Log: log}
-		g.Go(func() error { ka.Run(gctx); return nil })
-		log.Info("самопинг включён", "url", cfg.KeepAliveURL+"/healthz", "every", "10m")
-	}
 	for _, m := range lims.memory {
 		g.Go(func() error { m.Run(gctx, time.Minute); return nil })
 	}
@@ -408,7 +402,7 @@ func (c userContent) Profiles(ctx context.Context, id int64) (domain.Profiles, e
 	return out, nil
 }
 
-// newBlobStore — где лежат файлы фото: S3-совместимое (MEDIA_STORE=s3) или PostgreSQL (на хостинге без диска).
+// newBlobStore — где лежат файлы фото: S3-совместимое (MEDIA_STORE=s3) или PostgreSQL.
 func newBlobStore(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) service.BlobStore {
 	if cfg.MediaStore == config.MediaS3 {
 		log.Info("фото: S3", "endpoint", cfg.StorageEndpoint, "bucket", cfg.StorageBucket)

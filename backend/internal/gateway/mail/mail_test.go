@@ -132,13 +132,13 @@ func TestResend(t *testing.T) {
 }
 
 func TestMIMEAndLog(t *testing.T) {
-	b := string(mimeMessage("Охват <hello@ohvat.ru>", LoginCodeMessage("a@b.ru", "111222")))
-	for _, want := range []string{"From: =?utf-8?q?", "<hello@ohvat.ru>", "To: a@b.ru", "Subject: =?utf-8?q?", "multipart/alternative", "text/plain; charset=utf-8", "text/html; charset=utf-8", "111222"} {
+	b := string(mimeMessage("Охват <hello@dealdo.test>", LoginCodeMessage("a@b.ru", "111222")))
+	for _, want := range []string{"From: =?utf-8?q?", "<hello@dealdo.test>", "To: a@b.ru", "Subject: =?utf-8?q?", "multipart/alternative", "text/plain; charset=utf-8", "text/html; charset=utf-8", "111222"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("нет %q", want)
 		}
 	}
-	if envelope("Охват <hello@ohvat.ru>") != "hello@ohvat.ru" || envelope(" a@b.ru ") != "a@b.ru" {
+	if envelope("Охват <hello@dealdo.test>") != "hello@dealdo.test" || envelope(" a@b.ru ") != "a@b.ru" {
 		t.Error("адрес конверта")
 	}
 	if maskEmail("anna@mail.ru") != "a***@mail.ru" || maskEmail("x") != "***" {
