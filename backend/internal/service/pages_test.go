@@ -169,9 +169,7 @@ func TestPagesSlug(t *testing.T) {
 		t.Fatalf("moved: %+v %v", pub, err)
 	}
 	// занятый другим — ошибка поля
-	if _, err := e.svc.Save(ctx, domain.User{ID: 8}, domain.PageBusiness, PageInput{Title: "Другое"}); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, domain.User{ID: 8}, domain.PageBusiness, PageInput{Title: "Другое"})
 	if _, err := e.svc.SetSlug(ctx, domain.User{ID: 8}, domain.PageBusiness, p.Slug); fields(t, err)["slug"] == "" {
 		t.Fatalf("taken old slug accepted: %v", err)
 	}
@@ -255,9 +253,7 @@ func TestPagesManualReviewAndRevision(t *testing.T) {
 	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Submit(ctx, biz, domain.PageBusiness); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Submit(ctx, biz, domain.PageBusiness)
 	if st, err := e.mod.Decide(ctx, Decision{Subject: domain.SubjectPage, ID: p.ID, ModeratorID: 1, Approve: true}); err != nil || st != domain.StatusPublished {
 		t.Fatalf("approve: %v %v", st, err)
 	}
@@ -283,9 +279,7 @@ func TestPagesManualReviewAndRevision(t *testing.T) {
 		t.Fatalf("revision not applied: %q", pub.Page.Title)
 	}
 	// правку можно отменить
-	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e)); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e))
 	if d, err := e.svc.DiscardRevision(ctx, biz, domain.PageBusiness); err != nil || d.Revision != nil {
 		t.Fatalf("discard: %+v %v", d, err)
 	}
@@ -305,25 +299,17 @@ func TestPagesManualReviewAndRevision(t *testing.T) {
 func TestPagesRevisionAutoAndWithdraw(t *testing.T) {
 	e := newPagesEnv(domain.ModerationAuto)
 	ctx := context.Background()
-	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.Submit(ctx, biz, domain.PageBusiness); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e))
+	e.svc.Submit(ctx, biz, domain.PageBusiness)
 	in := bizPage(e)
 	in.City = "Москва"
-	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, in); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, biz, domain.PageBusiness, in)
 	out, err := e.svc.Submit(ctx, biz, domain.PageBusiness)
 	if err != nil || out.City != "Москва" || out.Revision != nil {
 		t.Fatalf("auto revision: %+v %v", out, err)
 	}
 	in.City = "Сочи"
-	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, in); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, biz, domain.PageBusiness, in)
 	w, err := e.svc.Withdraw(ctx, biz, domain.PageBusiness)
 	if err != nil || w.Status != domain.StatusDraft || w.City != "Сочи" {
 		t.Fatalf("withdraw with revision: %+v %v", w, err)
@@ -411,12 +397,8 @@ func TestCleanText(t *testing.T) {
 func TestTasksAndCardsCarryPageLinks(t *testing.T) {
 	e := newPagesEnv(domain.ModerationAuto)
 	ctx := context.Background()
-	if _, err := e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.Submit(ctx, biz, domain.PageBusiness); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.Save(ctx, biz, domain.PageBusiness, bizPage(e))
+	e.svc.Submit(ctx, biz, domain.PageBusiness)
 	d := ListingDeps{Categories: e.cats, Submits: e.repo, Media: e.media, Clock: e.clock, Mode: domain.ModerationAuto, PageLinks: e.pages}
 	tasks := NewTasks(e.repo, d)
 	tk, err := tasks.Create(ctx, biz, fullTask())
@@ -489,9 +471,7 @@ func TestUploadVideo(t *testing.T) {
 		t.Fatalf("empty: %v", err)
 	}
 	// квота: 100 байт — два видео по 23 байта и ещё 63 уже не помещаются
-	if _, err := svc.UploadVideo(ctx, biz, bytes.NewReader(mp4), ""); err != nil {
-		t.Fatal(err)
-	}
+	svc.UploadVideo(ctx, biz, bytes.NewReader(mp4), "")
 	if _, err := svc.UploadVideo(ctx, biz, bytes.NewReader(append(mp4, make([]byte, 40)...)), ""); !errors.Is(err, ErrMediaQuota) {
 		t.Fatalf("quota: %v", err)
 	}

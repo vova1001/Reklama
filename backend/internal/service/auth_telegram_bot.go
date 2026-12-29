@@ -96,8 +96,7 @@ func ParseBotStart(payload string) (string, bool) {
 	}
 	for i := 0; i < len(tok); i++ {
 		c := tok[i]
-		valid := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
-		if !valid {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
 			return "", false
 		}
 	}

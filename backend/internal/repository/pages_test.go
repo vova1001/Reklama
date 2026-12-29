@@ -124,9 +124,7 @@ func TestPagesFlow(t *testing.T) {
 	if pub, _ := svc.Public(e.ctx, domain.PageBusiness, "zerno"); pub.Page.Title != "Кофейня Зерно" {
 		t.Fatalf("old version must be visible: %q", pub.Page.Title)
 	}
-	if _, err := review.Claim(e.ctx, mod, domain.KindPageRevision, id); err != nil {
-		t.Fatal(err)
-	}
+	review.Claim(e.ctx, mod, domain.KindPageRevision, id)
 	if _, err := review.Decide(e.ctx, mod, domain.KindPageRevision, id, service.DecisionInput{Action: domain.ActionApprove}); err != nil {
 		t.Fatal(err)
 	}

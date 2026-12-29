@@ -175,7 +175,7 @@ func (s *Pages) Save(ctx context.Context, u domain.User, kind domain.PageKind, i
 		return domain.Page{}, err
 	}
 	revision := exists && cur.Status == domain.StatusPublished
-	if exists && !cur.Status.Editable() && (!revision || !domain.RevisionEditable(cur.RevisionStatus)) {
+	if exists && !cur.Status.Editable() && !(revision && domain.RevisionEditable(cur.RevisionStatus)) {
 		return domain.Page{}, ErrWrongStatus
 	}
 	p, err := s.shape(ctx, u.ID, kind, cur.ID, in)

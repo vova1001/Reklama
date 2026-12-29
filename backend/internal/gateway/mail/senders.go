@@ -93,7 +93,7 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return fmt.Errorf("resend: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
 		return &SendError{Via: "resend", Status: res.StatusCode, Detail: strings.TrimSpace(string(b)),
@@ -137,10 +137,10 @@ func (s SMTP) Send(ctx context.Context, m Message) error {
 	}
 	c, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
-		_ = conn.Close()
+		conn.Close()
 		return fmt.Errorf("smtp: %w", err)
 	}
-	defer func() { _ = c.Close() }()
+	defer c.Close()
 	if s.Port != "465" {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
 			return errors.New("smtp: сервер не поддерживает STARTTLS")

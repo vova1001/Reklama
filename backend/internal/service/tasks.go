@@ -244,7 +244,7 @@ func (s *Tasks) Update(ctx context.Context, u domain.User, id int64, in TaskInpu
 		return domain.Task{}, err
 	}
 	revision := cur.Status == domain.StatusPublished
-	if !cur.Status.Editable() && (!revision || !domain.RevisionEditable(cur.RevisionStatus)) {
+	if !cur.Status.Editable() && !(revision && domain.RevisionEditable(cur.RevisionStatus)) {
 		return domain.Task{}, ErrWrongStatus
 	}
 	t, err := s.shape(ctx, u.ID, id, in)

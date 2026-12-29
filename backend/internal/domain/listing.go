@@ -44,12 +44,12 @@ var transitions = map[Status]map[Status]Actor{
 
 // RevisionTransition — переходы правки опубликованного: владелец отправляет, модератор решает.
 func RevisionTransition(from, to Status, by Actor) bool {
-	switch by {
-	case ActorOwner:
+	switch {
+	case by == ActorOwner:
 		return to == StatusPending && (from == StatusDraft || from == StatusRejected || from == StatusChangesRequested)
-	case ActorModerator:
+	case by == ActorModerator:
 		return from == StatusPending && (to == StatusPublished || to == StatusRejected || to == StatusChangesRequested)
-	case ActorSystem:
+	case by == ActorSystem:
 		return from == StatusPending && to == StatusPublished
 	}
 	return false
