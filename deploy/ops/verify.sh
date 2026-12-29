@@ -3,6 +3,8 @@ set -euo pipefail
 cd /opt/reklama/ops
 [[ $EUID == 0 ]]
 bash check.sh
+CHECK_GRAFANA=true python3 -B external/check.py --env dev
+[[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://grafana.dealdo.site/metrics) == 404 ]]
 systemctl is-active --quiet dealdo-live.timer
 systemctl is-active --quiet dealdo-sample.timer
 systemctl start dealdo-live.service dealdo-sample.service
