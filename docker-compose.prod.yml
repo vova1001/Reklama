@@ -6,7 +6,7 @@ name: ohvat-prod
 
 x-backend-env: &backend-env
   APP_ENV: ${APP_ENV:-production}
-  # своя база в контейнере db; внешняя (Neon и т. п.) — задайте DATABASE_URL в .env
+  # своя база в контейнере db; внешняя — задайте DATABASE_URL в .env
   DATABASE_URL: ${DATABASE_URL:-postgres://ohvat:${POSTGRES_PASSWORD}@db:5432/ohvat?sslmode=disable}
   PUBLIC_URL: ${PUBLIC_URL:?задайте PUBLIC_URL=https://домен}
   AUTH_SECRET: ${AUTH_SECRET:?задайте AUTH_SECRET (openssl rand -base64 48)}
@@ -53,7 +53,6 @@ x-backend-env: &backend-env
   RATE_LIMIT_2FA_BURST: ${RATE_LIMIT_2FA_BURST:-}
   RATE_LIMIT_COMPLAINT_RPS: ${RATE_LIMIT_COMPLAINT_RPS:-}
   RATE_LIMIT_COMPLAINT_BURST: ${RATE_LIMIT_COMPLAINT_BURST:-}
-  KEEPALIVE_URL: ${KEEPALIVE_URL:-}
   DRAFT_MAX_KB: ${DRAFT_MAX_KB:-}
   RATE_LIMIT_DRAFT_RPS: ${RATE_LIMIT_DRAFT_RPS:-}
   RATE_LIMIT_DRAFT_BURST: ${RATE_LIMIT_DRAFT_BURST:-}
@@ -114,7 +113,7 @@ services:
   caddy:
     image: ${REGISTRY:-docker.io/library}/caddy:2-alpine
     environment:
-      DOMAIN: ${DOMAIN:?задайте DOMAIN, например ohvat.ru}
+      DOMAIN: ${DOMAIN:?задайте DOMAIN, например dealdo.site}
     ports:
       - "80:80"
       - "443:443"

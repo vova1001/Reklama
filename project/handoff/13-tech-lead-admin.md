@@ -53,6 +53,6 @@ frontend/src/
   pages/app/ tasks/[id], card (правка опубликованного), task/[id], creator/[id] («Пожаловаться»)
   scripts/admin/ common, review, undo; scripts/complain.ts; lib/admin.ts; middleware.ts; styles/admin.css, app.css; 5 иконок
   tests/e2e/admin.spec.ts нов.; listings.spec.ts изм.
-окружение: docker-compose*.yml, render.yaml, .env.example (ADMIN_EMAILS, RATE_LIMIT_ADMIN/2FA/COMPLAINT_*);
+окружение: docker-compose*.yml, .env.example (ADMIN_EMAILS, RATE_LIMIT_ADMIN/2FA/COMPLAINT_*);
   project/architecture.md, project/design/tokens.md
 ```

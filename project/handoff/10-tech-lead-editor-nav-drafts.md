@@ -8,7 +8,7 @@
    задан или Redis недоступен — запасной вариант PostgreSQL. При открытии редактора восстанавливается последнее
    состояние (блоки, пункты, порядок, выбранные сферы, фото), индикатор «Сохранено · только что». Плюс мгновенная копия
    в localStorage на случай обрыва сети с последующей синхронизацией. Лимит размера черновика и частоты сохранений.
-3. REDIS_URL — в render.yaml и .env.example (Render Key Value, тот же регион).
+3. REDIS_URL — в настройках Docker Compose и .env.example.
 4. Лайки убрать везде: форма, проверка, API, БД (миграция), карточки ленты, страница задания, предпросмотр, главная.
    Условие выполнения — только просмотры.
 5. Срок публикации обязателен: дата (время — по желанию), от завтра до 90 дней. Показывать в карточке и на странице
@@ -55,8 +55,8 @@ frontend/src/
   pages/app/tasks/[id] (баннер «Срок прошёл»), lib/format.ts (goal, until со временем), content (тексты, «Завершено»),
   content/home.ts и pages/index.astro (без лайков), styles/app.css
   tests/e2e/listings.spec.ts — восстановление после обновления и без связи, срок, без лайков
-окружение: docker-compose.yml (сервис redis, REDIS_URL по умолчанию), docker-compose.prod.yml, render.yaml (Key Value
-  ohvat-kv, frankfurt, REDIS_URL из него), .env.example, README, project/architecture.md, project/design/tokens.md
+окружение: docker-compose.yml (сервис redis, REDIS_URL по умолчанию), docker-compose.prod.yml, .env.example,
+  README, project/architecture.md, project/design/tokens.md
 ```
 
 ### Вопросы к заказчику
