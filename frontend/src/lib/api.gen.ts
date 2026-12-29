@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/telemetry/js-error": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ошибка JavaScript на странице (без тела, только с Origin сайта) */
+        post: operations["reportBrowserError"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -2911,6 +2928,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    reportBrowserError: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Только тип и координаты в сборке. Без URL, текста ошибки или стека. */
+                "X-DealDo-Error"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Принято */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Неверный Origin или формат сигнала либо непустое тело */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Слишком много запросов */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;

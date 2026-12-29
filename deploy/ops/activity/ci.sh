@@ -17,19 +17,18 @@ for i in {1..45}; do
   if timeout 4 docker exec "$db" pg_isready -h 127.0.0.1 -U ohvat; then break; fi
   sleep 1
 done
-timeout 30 docker exec -i "$db" psql -X -qw -v ON_ERROR_STOP=1 -U ohvat -d ohvat <<'SQL'
-CREATE TABLE user_activity (
-    id bigint, occurred_at timestamptz, user_id bigint, source text,
-    action text, object_type text, object_id bigint, status smallint, support_id text,
-    never_export text DEFAULT 'not-part-of-the-audit'
-);
-INSERT INTO user_activity (id, occurred_at, user_id, source, action, object_type, status, support_id)
-SELECT i, '2026-02-28 00:00:00+00', 42, 'browser', 'view', 'page', 200, 'browser'
+psql=(timeout 30 docker exec -i "$db" psql -X -qw -v ON_ERROR_STOP=1 -U ohvat -d ohvat)
+sed '/^-- +goose Down/q' ../../../backend/migrations/00020_user_activity.sql | "${psql[@]}"
+"${psql[@]}" <<'SQL'
+ALTER TABLE user_activity ADD COLUMN never_export text DEFAULT 'not-part-of-the-audit';
+INSERT INTO user_activity (id, occurred_at, user_id, source, action, object_type, status)
+OVERRIDING SYSTEM VALUE SELECT i, '2026-02-28 00:00:00+00', 42, 'browser', 'view', 'page', 200
 FROM generate_series(1001, 1, -1) AS i;
-INSERT INTO user_activity VALUES
-    (1002,'2026-03-01 02:59:59.999999+03',42,'server','view','task',8,200,'server'),
-    (1003,'2026-03-01 03:00:00+03',42,'server','view','task',8,200,'next-day'),
-    (1004,'2026-02-27 23:59:59.999999+00',42,'server','view','task',8,200,'before');
+INSERT INTO user_activity (id, occurred_at, user_id, source, action, object_type, object_id, status)
+OVERRIDING SYSTEM VALUE VALUES
+    (1002,'2026-03-01 02:59:59.999999+03',42,'server','view','task',8,200),
+    (1003,'2026-03-01 03:00:00+03',42,'server','view','task',8,200),
+    (1004,'2026-02-27 23:59:59.999999+00',42,'server','view','task',8,200);
 SQL
 age-keygen -o "$tmp/identity" 2>/dev/null
 timeout 120 python3 -B - "$tmp" "$prefix" <<'PY'

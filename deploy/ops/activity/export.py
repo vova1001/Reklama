@@ -20,6 +20,7 @@ DAY = timedelta(days=1)
 WINDOW = 30 * DAY
 RETAIN = 7 * DAY
 MAX_UPLOAD = 45 * 1024**2
+FORMAT = "dealdo-activity-v1"
 
 
 def require(condition):
@@ -45,7 +46,7 @@ def locked(env):
     private(directory, True)
     lock = directory / ".lock"
     fd = os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    with os.fdopen(fd, "a") as out:
+    with os.fdopen(fd, "a"):
         private(lock)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield directory
@@ -132,7 +133,7 @@ def encrypt(db, day, recipient, path):
         with process(["age", "-r", recipient], out) as age, process(reader, subprocess.PIPE) as pg:
             with pg.stdin:
                 pg.stdin.write(query(day))
-            with age.stdin, gzip.GzipFile(fileobj=age.stdin, mode="wb", mtime=0) as compressed:
+            with age.stdin, gzip.GzipFile(fileobj=age.stdin, mode="wb", compresslevel=6, mtime=0) as compressed:
                 for line in pg.stdout:
                     if not line.startswith(b"{"):
                         require(line == f"{count}\n".encode() and pg.stdout.read(1) == b"")
@@ -154,15 +155,41 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def clear_interrupted(env, directory):
+    # A power loss can leave ciphertext in staging. Only remove our own named pair.
+    for folder in directory.glob(".activity-*"):
+        if not re.fullmatch(r"\.activity-[a-z0-9_]{8}", folder.name):
+            continue
+        private(folder, True)
+        path = folder / "meta.json"
+        if not os.path.lexists(path):
+            continue
+        private(path)
+        meta = json.loads(path.read_text())
+        require(meta["format"] == FORMAT and meta["env"] == env)
+        day = parse_day(meta["day"])
+        archive = folder / f"activity-{env}-{day}.jsonl.gz.age"
+        if os.path.lexists(archive):
+            private(archive)
+            archive.unlink()
+        path.unlink()
+        if not any(folder.iterdir()):
+            folder.rmdir()
+
+
 def publish(env, db, day, config, archive, now):
     folder = archive.parent
     # Publish metadata and ciphertext together. Never expose a partial day as complete.
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".activity-") as tmp:
         staged = Path(tmp) / archive.name
+        marker = Path(tmp) / "meta.json"
+        metadata = dict(format=FORMAT, env=env, day=str(day), created=now)
+        write_json(marker, metadata)
         count = encrypt(db, day, config["recipient"], staged)
-        metadata = dict(env=env, day=str(day), created=now, count=count, size=private(staged).st_size,
-                        sha256=digest(staged), target=destination(config), sent=False)
-        write_json(Path(tmp) / "meta.json", metadata)
+        metadata.update(count=count, size=private(staged).st_size, sha256=digest(staged),
+                        recipient_sha256=hashlib.sha256(config["recipient"].encode()).hexdigest(),
+                        target=destination(config), sent=False)
+        write_json(marker, metadata)
         Path(tmp).rename(folder)
         sync_dir(folder.parent)
     print(f"{env} {day} archived {count} events", flush=True)
@@ -174,7 +201,8 @@ def reconcile(env, day, config, archive, now, today):
     path = folder / "meta.json"
     private(path)
     meta = json.loads(path.read_text())
-    require(meta["env"] == env and meta["day"] == str(day) and type(meta["sent"]) is bool)
+    require(meta["format"] == FORMAT and meta["env"] == env and meta["day"] == str(day))
+    require(type(meta["sent"]) is bool)
     require(type(meta["count"]) is int and meta["count"] >= 0 and type(meta["created"]) is int)
     expired = now >= meta["created"] + RETAIN.total_seconds()
     if not expired or os.path.lexists(archive):
@@ -208,6 +236,7 @@ def run(env, *, prefix="reklama", now=None):
     ok = True
     with locked(env) as directory:
         config = load_config(directory)
+        clear_interrupted(env, directory)
         first = max(parse_day(config["start"]), today - WINDOW)
         expected = {first + i * DAY for i in range((today - first).days)}
         existing = {parse_day(p.name) for p in directory.iterdir() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.name)}

@@ -31,17 +31,18 @@ const routes: [RegExp, PageView['page']][] = [
 export function observePage(
   pathname: string | null,
   last: { current: string | null },
-  send: (view: PageView) => void,
+  send: (view: PageView, delayed: boolean) => void,
 ) {
   if (!pathname || last.current === pathname) return;
   const page = routes.find(([pattern]) => pattern.test(pathname))?.[1];
   if (!page) return;
 
+  const delayed = document.visibilityState !== 'visible';
   const report = () => {
     if (document.visibilityState !== 'visible') return;
     document.removeEventListener('visibilitychange', report);
     last.current = pathname;
-    send({ page });
+    send({ page }, delayed);
   };
   document.addEventListener('visibilitychange', report);
   report();

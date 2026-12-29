@@ -80,7 +80,7 @@ export default async function Admin({ page, children }: { page: AdminPage; child
       </div>
 
       <AdminBehavior />
-      {me.activityEnabled === true && <PageActivity />}
+      {me.activityEnabled === true && <PageActivity userId={me.user.id} />}
     </div>
   );
 }

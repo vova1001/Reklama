@@ -56,6 +56,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
       - run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d --wait
+        env: { DEALDO_ACTIVITY_ENABLED: "true" }
       - name: Verify the API metrics from inside the backend container
         run: |
           docker compose exec -T backend wget -qO- http://127.0.0.1:8080/api/auth/config >/dev/null
@@ -71,6 +72,11 @@ jobs:
           bash deploy/restore-drill.sh "$RUNNER_TEMP/test.dump"
       - run: npx playwright test --workers=3
         working-directory: frontend
+      - name: Confirm both sources reached the disposable database
+        run: |
+          docker compose exec -T db psql -X -qw -At -U ohvat -d ohvat -v ON_ERROR_STOP=1 \
+            -c "SELECT EXISTS(SELECT 1 FROM user_activity WHERE source='server' AND status < 400)
+                       AND EXISTS(SELECT 1 FROM user_activity WHERE source='browser' AND action LIKE 'page.%')" | grep -Fx t
       - if: failure()
         run: docker compose ps -a
 

@@ -33,6 +33,7 @@ docker compose pull
 docker compose up -d --force-recreate
 bash check.sh
 install -m 644 dealdo-{sample,live,report,issues}.{service,timer} /etc/systemd/system/
+install -m 644 activity/dealdo-activity@.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now dealdo-{sample,live,report,issues}.timer
 systemctl start dealdo-{sample,live}.service

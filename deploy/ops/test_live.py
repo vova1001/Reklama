@@ -27,6 +27,28 @@ class TestLive(unittest.TestCase):
         raw = json.dumps(dict(msg="Sentry delivery failed", detail="secret"))
         self.assertEqual(event(raw,"backend"), dict(service="sentry", event="delivery_failed"))
 
+    def test_activity_failures_are_counted_without_identifiers(self):
+        raw = json.dumps(dict(msg="Activity record failed", level="WARN", user_id=42,
+                              request_id="private", support_id="a"*32, detail="secret"))
+        safe = dict(service="activity", event="record_failed")
+        self.assertEqual(event(raw, "backend"), safe)
+        self.assertNotEqual(event(raw, "frontend"), safe)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(live, "DATA", Path(tmp)), \
+                patch.object(live, "services", return_value={"backend": "test"}), \
+                patch.object(live, "run", return_value="[]"), patch.object(live, "collect"), \
+                patch.object(live.subprocess, "Popen") as popen:
+            Path(tmp, "events").mkdir()
+            proc = popen.return_value.__enter__.return_value
+            proc.returncode = 0
+            for env, lines in [("dev", [raw, raw]), ("prod", [])]:
+                proc.stdout = lines
+                self.assertIn(f'dealdo_activity_record_failures{{env="{env}"}} {float(len(lines))}', live.live(env))
+                rows = Path(tmp, "events", env + ".log").read_text().splitlines()
+                for line in rows[:-1]:
+                    item = json.loads(line)
+                    item.pop("sample")
+                    self.assertEqual(item, safe)
+
     def test_sentry_success_is_safe_and_distinct_from_failures(self):
         raw = dict(msg="Sentry accepted", component="go", detail="secret", support_id="a"*32)
         self.assertEqual(event(json.dumps(raw), "backend"),

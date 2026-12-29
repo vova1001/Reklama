@@ -77,7 +77,7 @@ export default async function App(props: Props & { children?: React.ReactNode })
           <Overlays />
         </div>
         <WorkspaceBehavior />
-        {me.activityEnabled === true && <PageActivity />}
+        {me.activityEnabled === true && <PageActivity userId={me.user.id} />}
       </div>
     </>
   );

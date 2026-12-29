@@ -158,6 +158,17 @@ class TestExport(unittest.TestCase):
         self.assertTrue(self.archive.is_symlink())
         self.assertEqual(other.read_bytes(), CIPHER)
 
+    def test_interrupted_staging_uses_only_registered_files(self):
+        self.assertTrue(export.run("dev", now=NOW))
+        interrupted = self.directory / ".activity-test1234"
+        self.archive.parent.rename(interrupted)
+        other = interrupted / "other.age"
+        other.write_text("untouched")
+        self.assertTrue(export.run("dev", now=NOW))
+        self.assertEqual(list(interrupted.iterdir()), [other])
+        self.assertEqual(other.read_text(), "untouched")
+        self.assertTrue(self.archive.exists())
+
     def test_config_ownership_and_lock_fail_closed(self):
         with export.locked("dev"), self.assertRaises(BlockingIOError):
             export.run("dev", now=NOW)

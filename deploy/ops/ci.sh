@@ -3,7 +3,7 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ! -e /opt/reklama/ops ]] || exit 1
 export COMPOSE_PROJECT_NAME=dealdo-ops-ci
 cd "$(dirname "$0")"
-for file in *.sh backup/*.sh; do bash -n "$file"; done
+for file in *.sh backup/*.sh activity/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
@@ -28,6 +28,9 @@ cmp "$tmp/no-sentry.yml" ../release.yml
   unset COMPOSE_PROJECT_NAME
   export BACK_IMAGE=example/backend:test FRONT_IMAGE=example/frontend:test BACK_PORT=18180 FRONT_PORT=14321
   export DOMAIN=localhost PUBLIC_URL=https://dev.dealdo.site POSTGRES_PASSWORD=ci AUTH_SECRET=ci
+  python3 -B activity/manifest.py enable "$tmp/with-sentry.yml" "$tmp/with-activity.yml"
+  docker compose -p dealdo-test -f ../../docker-compose.prod.yml -f "$tmp/with-activity.yml" -f ../dev-vps.yml config --format json |
+    python3 -B activity/manifest.py enable
   docker compose -p dealdo-test -f ../../docker-compose.prod.yml -f "$tmp/with-sentry.yml" -f ../dev-vps.yml config --format json |
   python3 -c '
 import json,sys

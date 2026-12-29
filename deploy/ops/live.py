@@ -77,6 +77,8 @@ def event(line, service):
         return None
     item = dict(service=service)
     if service == "backend":
+        if row.get("msg") == "Activity record failed":
+            return dict(service="activity", event="record_failed")
         if row.get("msg") == "Sentry delivery failed":
             return dict(service="sentry", event="delivery_failed")
         if row.get("msg") == "Sentry accepted" and row.get("component") in ("go", "javascript"):
@@ -155,6 +157,7 @@ def live(env):
     for service in ("backend", "frontend", "edge"):
         if service in names:
             check(service + "-logs", lambda: read_events(service, names[service], since, now, events, metric))
+    metric("activity_record_failures", sum(e.get("event") == "record_failed" for e in events))
     metric("sentry_failures", sum(e.get("event") == "delivery_failed" for e in events))
     for component in ("go", "javascript"):
         metric("sentry_accepted", sum(e.get("component") == component for e in events), component)

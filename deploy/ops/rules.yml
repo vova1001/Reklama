@@ -203,6 +203,20 @@ groups:
         annotations:
           summary: "Последняя проверка резервной копии не прошла."
           value: '{{ printf "%.1f" $value }}'
+      - alert: ActivityRecordFailed
+        expr: |
+          max_over_time(dealdo_activity_record_failures[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "За последние 5 минут были ошибки записи действий пользователей."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: ActivityExportFailed
+        expr: |
+          dealdo_activity_export_failed == 1
+        labels: {severity: warning}
+        annotations:
+          summary: "Сбой ежедневной выгрузки журнала действий. Проверь службу dealdo-activity."
+          value: '{{ printf "%.0f" $value }}'
       - alert: SentryDeliveryFailed
         expr: |
           max_over_time(dealdo_sentry_failures[5m]) > 0
