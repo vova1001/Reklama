@@ -219,7 +219,7 @@ func TestModerationNotices(t *testing.T) {
 	if len(notes) != 3 || notes[0].Field != "Общее" || notes[1].Field != "Название" || notes[2].Field != "Фото" {
 		t.Errorf("порядок замечаний: %+v", notes)
 	}
-	tx := newBotTexts("https://ohvat.ru")
+	tx := newBotTexts("https://dealdo.test")
 	m, ok := tx.notification(7, 1, Notification{Kind: NotifyModeration, Subject: "task", Status: "rework", Title: "Обзор <b>", Path: "/app/tasks/1", Notes: notes})
 	if !ok || !strings.Contains(m.Text, "вернули на доработку") || !strings.Contains(m.Text, "Обзор &lt;b&gt;") || !strings.Contains(m.Text, "Название: Короче") {
 		t.Errorf("доработка: %v %q", ok, m.Text)
@@ -233,11 +233,11 @@ func TestModerationNotices(t *testing.T) {
 	}
 	bot := &recNotifier{}
 	mailer := &recDecisionMail{}
-	on := &OwnerNotices{Users: userByID{domain.User{ID: 5, Email: "o@x.ru"}}, Mail: mailer, Bot: bot, SiteURL: "https://ohvat.ru"}
+	on := &OwnerNotices{Users: userByID{domain.User{ID: 5, Email: "o@x.ru"}}, Mail: mailer, Bot: bot, SiteURL: "https://dealdo.test"}
 	if err := on.NotifyDecision(context.Background(), 5, DecisionNotice{Kind: domain.KindTask, Action: domain.ActionApprove, Title: "T", Path: "/app/tasks/9"}); err != nil {
 		t.Fatal(err)
 	}
-	if mailer.to != "o@x.ru" || mailer.m.URL != "https://ohvat.ru/app/tasks/9" || bot.n.Kind != NotifyModeration || bot.n.Status != "approve" {
+	if mailer.to != "o@x.ru" || mailer.m.URL != "https://dealdo.test/app/tasks/9" || bot.n.Kind != NotifyModeration || bot.n.Status != "approve" {
 		t.Errorf("уведомления: %+v %+v", mailer, bot.n)
 	}
 }

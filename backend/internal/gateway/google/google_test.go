@@ -10,14 +10,14 @@ import (
 )
 
 func TestAuthURL(t *testing.T) {
-	c := New("cid", "sec", "https://ohvat.ru/api/auth/google/callback")
+	c := New("cid", "sec", "https://dealdo.test/api/auth/google/callback")
 	u, err := url.Parse(c.AuthURL("st", "ch"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	q := u.Query()
 	if q.Get("client_id") != "cid" || q.Get("state") != "st" || q.Get("code_challenge") != "ch" || q.Get("code_challenge_method") != "S256" ||
-		q.Get("redirect_uri") != "https://ohvat.ru/api/auth/google/callback" || q.Get("response_type") != "code" || !strings.Contains(q.Get("scope"), "email") {
+		q.Get("redirect_uri") != "https://dealdo.test/api/auth/google/callback" || q.Get("response_type") != "code" || !strings.Contains(q.Get("scope"), "email") {
 		t.Errorf("%s", u)
 	}
 	if q.Get("client_secret") != "" {
@@ -44,7 +44,7 @@ func TestExchange(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := New("cid", "sec", "https://ohvat.ru/cb")
+	c := New("cid", "sec", "https://dealdo.test/cb")
 	c.TokenURL, c.UserinfoURL = srv.URL+"/token", srv.URL+"/userinfo"
 	p, err := c.Exchange(context.Background(), "code1", "ver1")
 	if err != nil {
