@@ -1,5 +1,7 @@
 # Мониторинг и восстановление DealDo
 
+Для установки Telegram с темами и локальных копий см. [пошаговую настройку](TELEGRAM.md).
+
 ## Установка на Servury
 
 Дождитесь успешного CD DEV и проверьте A-запись grafana.dealdo.site на 68.164.180.64.
@@ -27,7 +29,7 @@ PROD остаётся выключенным до самостоятельног
 
 * **Telegram**. Приготовьте отдельный токен бота и числовой ID закрытого
   чата. После подтверждения отправляется тест и перезапускается Alertmanager.
-  Пока нет проверенного бэкапа, может приходить предупреждение BackupStale.
+  Режим одного чата предназначен только для Alertmanager.
 * **Sentry SaaS**. Используйте отдельный проект DEV. Введите DSN в доверенном
   SSH-сеансе. Обновится только контейнер backend с кратким перерывом работы DEV.
   Скрипт проверяет запуск обработчика, тестовое событие наружу не отправляется.
@@ -42,7 +44,7 @@ PROD остаётся выключенным до самостоятельног
   полную проверку до включения таймера. Учтите трафик, ежедневное чтение и
   стоимость хранения. Автоматического удаления снимков нет.
 * **[Внешняя проверка](external/README.md)**. Работает через GitHub Actions
-  независимо от VPS. После установки включите UPTIME_GRAFANA=true. Для
+  независимо от VPS. Для приостановки проверок Grafana задайте UPTIME_GRAFANA=false. Для
   оповещений при полной недоступности сервера отдельно задайте секреты
   UPTIME_BOT_TOKEN и UPTIME_CHAT_ID. Не присылайте токены в чат или Git.
 
@@ -76,7 +78,7 @@ Loki reads selected fields only, up to 10k lines/container per interval and
 120s of history on catch-up, with at most 500 non-5xx HTTP rows per service.
 High volume or container replacement can drop logs. Request counters are
 independent of this sampling. Counters reset on backend restart.
-The alerts include first observed 5xx, sustained slow routes (except long
+The alerts include bursts of 5xx, sustained slow routes (except long
 polls and media), deadlocks, Redis errors and collector failures.
 Use independent external monitoring for a complete VPS or network outage.
 

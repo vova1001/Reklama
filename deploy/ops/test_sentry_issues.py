@@ -1,0 +1,201 @@
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
+
+import sentry_issues as issues
+from telegram_send import TOPICS
+
+NOW = 1767247200
+TOKEN = "fixture_" + "b" * 32
+AUTH = {"auth": {"scopes": ["event:read"]}, "user": {"email": "private@example.org"}}
+MORE = '<https://other.invalid/>; rel="next"; results="true"; cursor="0:100:0"'
+
+
+def issue(key="1", first=-60, last=-30, status="unresolved", substatus="new", project="42"):
+    def stamp(offset):
+        return datetime.fromtimestamp(NOW + offset, timezone.utc).isoformat()
+    return dict(id=key, project=dict(id=project), status=status, substatus=substatus,
+                firstSeen=stamp(first), lastSeen=stamp(last), title="Private error",
+                permalink="https://other.invalid/", assignedTo=dict(email="private@example.org"))
+
+
+def response(data, links="", status=200):
+    obj = Mock(status=status)
+    obj.getheader.return_value = links
+    obj.read.return_value = json.dumps(data).encode()
+    return obj
+
+
+class TestIssues(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        data = root / "ops/data/sentry-issues"
+        data.mkdir(parents=True)
+        (root / "ops/telegram.topics").write_text(json.dumps({key: i for i, key in enumerate(TOPICS, 1)}))
+        for env, project in (("dev", 42), ("prod", 77)):
+            (root / env).mkdir()
+            (root / env / "current").touch()
+            (root / env / ".sentry-dsn").write_text(f"https://{'a'*32}@o1.ingest.us.sentry.io/{project}\n")
+        self.conn = Mock()
+        self.sender = Mock(return_value=True)
+        for context in (patch.multiple(issues, ROOT=root, DATA=data, send=self.sender),
+                        patch.object(issues.http.client, "HTTPSConnection", self.conn),
+                        patch.object(issues.getpass, "getpass", return_value=TOKEN),
+                        patch.object(issues.time, "time", return_value=NOW)):
+            context.start()
+            self.addCleanup(context.stop)
+        self.config = data / "dev.json"
+        self.state = data / "dev.state"
+
+    def api(self, rows):
+        self.conn.return_value.getresponse.side_effect = [response(AUTH), response(rows)]
+
+    def enable(self, rows, env="dev", confirm="y"):
+        self.api(rows)
+        with patch("builtins.input", side_effect=["", confirm]), patch("builtins.print"):
+            issues.configure(env, "setup")
+        self.sender.assert_not_called()
+
+    def test_explicit_opt_in_and_disable(self):
+        self.assertTrue(issues.poll("dev"))
+        self.conn.assert_not_called()
+        self.enable([issue()], confirm="n")
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.state.exists())
+        self.enable([issue()])
+        self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(TOKEN, self.state.read_text())
+        self.assertNotIn("private", self.state.read_text().lower())
+        self.assertNotIn("ingest", self.config.read_text())
+        self.api([issue()])
+        self.assertTrue(issues.poll("dev"))
+        self.sender.assert_not_called()
+        with patch("builtins.input", return_value="y"):
+            issues.configure("dev", "disable")
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_new_repeated_and_regressed_are_deduplicated(self):
+        self.enable([issue(), issue("2", status="resolved")])
+        latest = [issue(last=30), issue("2", last=42, substatus="regressed"),
+                  issue("3", first=60, last=90), issue("4", first=90, last=99, status="ignored")]
+        self.api(latest)
+        self.assertTrue(issues.poll("dev"))
+        topic, text = self.sender.call_args.args
+        self.assertEqual(topic, "sentry")
+        self.assertIn("Новые · 1", text)
+        self.assertIn("Повторились · 1", text)
+        self.assertIn("Вернулись после исправления · 1", text)
+        self.assertIn("https://dealdo-1g.sentry.io/issues/2/", text)
+        for secret in ("other.invalid", "private", TOKEN, "/issues/4/"):
+            self.assertNotIn(secret, text.lower())
+        self.api(latest)
+        self.assertTrue(issues.poll("dev"))
+        self.sender.assert_called_once()
+        self.api([issue("2", last=120, substatus="regressed")])
+        self.assertTrue(issues.poll("dev"))
+        self.assertIn("Повторились · 1", self.sender.call_args.args[1])
+
+    def test_prod_filter_and_safe_pagination(self):
+        self.enable([], env="prod")
+        rows = [issue(str(i), first=10, last=12, project="77") for i in range(1, 21)]
+        self.conn.return_value.getresponse.side_effect = [response(AUTH), response(rows, MORE), response(rows)]
+        self.assertTrue(issues.poll("prod"))
+        for call in self.conn.call_args_list:
+            self.assertEqual(call.args[0], "sentry.io")
+        method, path = self.conn.return_value.request.call_args.args
+        self.assertEqual(method, "GET")
+        self.assertEqual(urlparse(path).path, "/api/0/organizations/dealdo-1g/issues/")
+        params = parse_qs(urlparse(path).query)
+        self.assertEqual(params["project"], ["77"])
+        self.assertEqual(params["environment"], ["prod"])
+        self.assertEqual(params["cursor"], ["0:100:0"])
+        self.assertNotIn(TOKEN, path)
+        self.assertNotIn("other.invalid", path)
+        text = self.sender.call_args.args[1]
+        self.assertIn("PROD", text)
+        self.assertIn("Новые · 20", text)
+        self.assertEqual(text.count("https://"), 2)
+
+    def test_refuse_wrong_scopes_redirect_or_project(self):
+        responses = self.conn.return_value.getresponse
+        for auth in (response({"auth": {"scopes": ["event:read", "event:write"]}}),
+                     response({"auth": None}), response(AUTH, status=301)):
+            responses.side_effect = [auth]
+            with self.assertRaises((ValueError, TypeError)):
+                issues.snapshot("dev", dict(org=issues.ORG, token=TOKEN, project="42"))
+        for row in (issue(project="77"), issue("1?token=private")):
+            with self.assertRaises(ValueError):
+                self.enable([row])
+        self.assertFalse(self.config.exists())
+        self.sender.assert_not_called()
+
+    def test_limit_warns_once_and_never_chases_more_than_three_pages(self):
+        self.enable([])
+        for _ in range(2):
+            pages = [response([issue(str(i), first=1, last=2)], MORE) for i in range(1, 4)]
+            self.conn.return_value.getresponse.side_effect = [response(AUTH), *pages]
+            self.assertTrue(issues.poll("dev"))
+        self.sender.assert_called_once()
+        self.assertIn("300 групп", self.sender.call_args.args[1])
+
+    def test_missing_dsn_stops_polling_and_warns(self):
+        self.enable([])
+        self.conn.reset_mock()
+        (issues.ROOT / "dev/.sentry-dsn").unlink()
+        self.assertFalse(issues.poll("dev"))
+        self.conn.assert_not_called()
+        self.sender.assert_called_once()
+
+    def test_wrong_dsn_or_unsafe_org_never_used_for_requests(self):
+        for org in ("../", "bad.example", "ok\r\n"):
+            with self.assertRaises(ValueError):
+                issues.snapshot("dev", dict(org=org, token=TOKEN, project="42"))
+        (issues.ROOT / "dev/.sentry-dsn").write_text("https://private@other.invalid/42")
+        with self.assertRaises(ValueError):
+            issues.snapshot("dev", dict(org=issues.ORG, token=TOKEN, project="42"))
+        self.conn.assert_not_called()
+
+    def test_failure_notification_and_recovery(self):
+        self.enable([])
+        before = self.state.read_text()
+        self.conn.return_value.getresponse.side_effect = TimeoutError("private")
+        self.assertFalse(issues.poll("dev"))
+        os.utime(issues.DATA / "dev.failed", (NOW, NOW))
+        self.assertFalse(issues.poll("dev"))
+        self.sender.assert_called_once()
+        self.assertNotIn("private", self.sender.call_args.args[1])
+        self.assertEqual(self.state.read_text(), before)
+        os.utime(issues.DATA / "dev.failed", (NOW - 3600, NOW - 3600))
+        self.assertFalse(issues.poll("dev"))
+        self.assertEqual(self.sender.call_count, 2)
+        self.api([])
+        self.assertTrue(issues.poll("dev"))
+        self.assertIn("восстановлен", self.sender.call_args.args[1])
+        self.api([])
+        self.assertTrue(issues.poll("dev"))
+        self.assertEqual(self.sender.call_count, 3)
+
+    def test_delivery_failure_retries_without_advancing(self):
+        self.enable([])
+        before = self.state.read_text()
+        self.api([issue(first=1, last=2)])
+        self.sender.return_value = False
+        self.assertFalse(issues.poll("dev"))
+        self.assertEqual(self.state.read_text(), before)
+        self.sender.return_value = True
+        self.api([issue(first=1, last=2)])
+        self.assertTrue(issues.poll("dev"))
+        self.assertEqual(self.sender.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

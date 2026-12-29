@@ -27,6 +27,12 @@ class TestLive(unittest.TestCase):
         raw = json.dumps(dict(msg="Sentry delivery failed", detail="secret"))
         self.assertEqual(event(raw,"backend"), dict(service="sentry", event="delivery_failed"))
 
+    def test_sentry_success_is_safe_and_distinct_from_failures(self):
+        raw = dict(msg="Sentry accepted", component="go", detail="secret", support_id="a"*32)
+        self.assertEqual(event(json.dumps(raw), "backend"),
+                         dict(service="sentry", event="accepted", component="go"))
+        self.assertIsNone(event(json.dumps(dict(raw, component="arbitrary")), "backend"))
+
     def test_bad_rows(self):
         bad = copy.deepcopy(ROW)
         bad["buckets"]["0.1"] = 1

@@ -144,6 +144,8 @@ func (c *Client) run(ctx context.Context, log *slog.Logger) {
 			code, delay := c.send(ctx, e)
 			if code < 200 || code >= 300 {
 				log.Warn("Sentry delivery failed", "status", code)
+			} else {
+				log.Info("Sentry accepted", "component", e.source)
 			}
 			resume = time.Now().Add(delay)
 		}

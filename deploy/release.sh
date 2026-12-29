@@ -55,7 +55,11 @@ apply_pair() {
 if ! apply_pair "$back" "$front"; then
   if [[ -s current ]]; then
     read -r old prev_back prev_front < current
-    apply_pair "$prev_back" "$prev_front"
+    # SSH forwards this status to CD. Even a verified image rollback fails the release.
+    if apply_pair "$prev_back" "$prev_front"; then
+      exit 42
+    fi
+    exit 43
   fi
   exit 1
 fi

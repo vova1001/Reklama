@@ -34,10 +34,12 @@ python3 -B - "$tmp" "$prefix" <<'PY'
 import secrets
 import sys
 import backup
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 backup.ROOT = Path(sys.argv[1])
 backup.DATA = backup.ROOT / "ops/data"
+backup.CONFIG = backup.DATA / "backup-config"
 backup.RESERVE = 0  # disposable GitHub runner
 prefix = sys.argv[2]
 # CI only: in addition to the temporary local PROD repository, test restic's
@@ -58,13 +60,34 @@ restored = next(backup.DATA.glob("recovered-dev-*"))
 assert (restored / "media/abcdefghijklmnopqrstuv/video").read_bytes() == b"ci"
 assert not (restored / ".env").exists()
 
+# Exercise the exact local setup, rotation and recovery path with real restic.
+backup.CONFIG.mkdir(mode=0o700)
+config = backup.CONFIG / "dev.json"
+local = backup.open_repository("dev", config, "local")
+assert backup.open_repository("dev", config, "local") == local
+seed = backup.ROOT / "seed"
+seed.mkdir()
+(seed / "placeholder").write_text("CI")
+for days in range(1, 8):
+    day = datetime.now(timezone.utc) - timedelta(days=days)
+    backup.run("restic", "--no-cache", "backup", "--tag", backup.snapshot_tag("dev", local),
+               "--time", day.strftime("%Y-%m-%d 03:00:00"), ".", env=local, cwd=seed)
+backup.backup("dev", local, prefix)
+snapshot = (backup.DATA / "backup-ok").read_text().strip()
+assert len(backup.local_snapshots("dev", local)) == 7
+backup.inspect_or_restore("dev", local, snapshot)
+restored, = backup.DATA.glob(f"recovered-dev-{snapshot}*")
+assert (restored / "media/abcdefghijklmnopqrstuv/video").read_bytes() == b"ci"
+assert {f.name for f in restored.iterdir()} == {"release.txt", "media", "database.dump"}
+
 # Exercise PG-only storage and confirm a broken backup cannot advance the marker.
 db = prefix + "-dev-db-1"
 prod = prefix + "-prod-db-1"
 backup.run("docker", "rename", db, prod)
 backup.sql(prod, "create table media_blobs(key text,data bytea)")
-prod_remote = dict(remote, RESTIC_REPOSITORY=str(backup.ROOT/"prod-repo"), RESTIC_PASSWORD=secrets.token_hex(32))
-backup.run("restic", "--no-cache", "init", env=prod_remote)
+prod_remote = backup.open_repository("prod", backup.CONFIG / "prod.json", "local")
+assert prod_remote["RESTIC_PASSWORD"] != local["RESTIC_PASSWORD"]
+assert prod_remote["RESTIC_REPOSITORY"] != local["RESTIC_REPOSITORY"]
 try:
     backup.backup("prod", prod_remote, prefix)
 except RuntimeError as err:

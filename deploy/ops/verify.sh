@@ -24,3 +24,21 @@ for env in dev prod; do
   if [[ -s /opt/reklama/$env/.sentry-dsn ]]; then echo "$env Sentry DSN: installed"; else echo "$env Sentry: OFF"; fi
   if systemctl is-active --quiet "dealdo-backup@$env.timer"; then echo "$env backup timer: active"; else echo "$env backup: OFF"; fi
 done
+if [[ -s telegram.topics ]]; then
+  python3 -B -c 'from telegram_send import checked_topics; import json; print("Telegram topics:", len(checked_topics(json.load(open("telegram.topics")))))'
+  systemctl is-active --quiet dealdo-report.timer
+  systemctl is-active --quiet dealdo-issues.timer
+  docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+  for env in dev prod; do
+    if [[ -s data/sentry-issues/$env.json ]]; then echo "$env Sentry issue polling configured"; fi
+  done
+fi
+echo 'DEV admin (role + 2FA): https://dev.dealdo.site/admin'
+docker exec reklama-dev-backend-1 sh -c '
+case "$MAIL_PROVIDER" in
+  log) echo "DEV mail: log only, no email sent" ;;
+  smtp|resend) echo "DEV mail provider configured, delivery not tested" ;;
+  *) echo "DEV mail: check provider configuration" ;;
+esac'
+docker exec reklama-dev-backend-1 sh -c 'if [ -n "$ADMIN_EMAILS" ]; then echo "ADMIN_EMAILS: set"; else echo "ADMIN_EMAILS: unset"; fi'
+docker exec reklama-dev-db-1 psql -XAtw -U ohvat -d ohvat -c "SELECT 'DEV admin accounts: ' || count(*) FROM users WHERE staff_role='admin' AND blocked_at IS NULL;"

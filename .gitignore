@@ -20,3 +20,5 @@ deploy/ops/telegram.token
 deploy/ops/telegram.chat
 deploy/ops/alerts/
 deploy/ops/data/
+
+deploy/ops/telegram.topics
