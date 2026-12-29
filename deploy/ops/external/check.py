@@ -52,8 +52,10 @@ def fetch(target):
 
 
 def run(env, grafana=False):
-    targets = [(HOSTS[env], path) for path in ("/healthz", "/", "/login")]
-    if grafana:
+    targets = []
+    if env != "grafana":
+        targets = [(HOSTS[env], path) for path in ("/healthz", "/", "/login")]
+    if grafana or env == "grafana":
         targets += [(GRAFANA, "/api/health"), (GRAFANA, "/api/user")]
     # Retry a complete round to require a consistent healthy result.
     with ThreadPoolExecutor(max_workers=len(targets)) as pool:
@@ -71,7 +73,7 @@ def run(env, grafana=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env", required=True, choices=HOSTS)
+    parser.add_argument("--env", required=True, choices=(*HOSTS, "grafana"))
     args = parser.parse_args()
     flag = os.environ.get("CHECK_GRAFANA", "").lower()
     if flag not in ("", "false", "true"):
