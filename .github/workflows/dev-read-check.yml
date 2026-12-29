@@ -1,0 +1,18 @@
+name: DealDo DEV read check
+on:
+  push:
+    branches: [feature/30-dev-read-check]
+    paths: ['.github/workflows/dev-read-check.yml']
+permissions: { contents: read }
+concurrency: dealdo-dev-read-check
+jobs:
+  verify:
+    if: github.repository == 'vova1001/Reklama' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Time bounded anonymous reads on DEV
+        run: python3 -I -u deploy/measure-dev.py
