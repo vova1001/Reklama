@@ -20,3 +20,27 @@ with tempfile.TemporaryDirectory() as tmp:
         (sample.ROOT / 'prod/current').write_text('release')
         sample.main()
         assert {'test_dev','test_prod'} <= set(path.read_text().splitlines())
+
+# Partial snapshots must fail setup even when every remaining metric is green.
+from verify_data import expected, verify
+
+for env in ("dev","prod"):
+    for group, prefix in [("sample", "dealdo_up"), ("live", "dealdo_live_up")]:
+        names = expected(group, env)
+        if env == "dev":
+            assert ("s3-bucket" if group == "sample" else "edge-logs") in names
+        else:
+            assert "gateway" not in names and "edge-logs" not in names
+        rows = [f'dealdo_{group}_seconds{{env="{env}"}} 1000']
+        rows += [f'{prefix}{{env="{env}",service="{name}"}} 1.0' for name in sorted(names)]
+        body = "\n".join(rows)
+        verify(group, env, body, 1030)
+        for data, now in [(body, 1120), (body, 999), ("\n".join(rows[:-1]), 1030),
+                          ("\n".join(rows[1:]), 1030), (body.replace(" 1.0"," 0.0"), 1030),
+                          (body+"\n"+rows[-1], 1030)]:
+            try:
+                verify(group, env, data, now)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Invalid snapshot accepted")
