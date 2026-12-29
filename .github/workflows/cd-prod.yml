@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 30
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
       - name: Deliver tested tree to production
         env:

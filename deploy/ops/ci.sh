@@ -3,6 +3,8 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ! -e /opt/reklama/ops ]] || exit 1
 export COMPOSE_PROJECT_NAME=dealdo-ops-ci
 cd "$(dirname "$0")"
+for file in *.sh backup/*.sh; do bash -n "$file"; done
+python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
@@ -14,12 +16,32 @@ cmp install.sh "$tmp/install.sh"
 trap 'docker compose down -v; rm -rf "$tmp"' EXIT
 bash configure.sh
 bash portal.sh ../DealDo.Caddyfile "$tmp/Caddyfile"
+bash portal.sh "$tmp/Caddyfile" "$tmp/reapplied"
+cmp "$tmp/Caddyfile" "$tmp/reapplied"
+python3 sentry-mount.py ../release.yml "$tmp/with-sentry.yml" enable
+python3 sentry-mount.py "$tmp/with-sentry.yml" "$tmp/repeat.yml" enable
+cmp "$tmp/repeat.yml" "$tmp/with-sentry.yml"
+python3 sentry-mount.py "$tmp/with-sentry.yml" "$tmp/no-sentry.yml" disable
+cmp "$tmp/no-sentry.yml" ../release.yml
+(
+  unset COMPOSE_PROJECT_NAME
+  export BACK_IMAGE=example/backend:test FRONT_IMAGE=example/frontend:test BACK_PORT=18180 FRONT_PORT=14321
+  export DOMAIN=localhost PUBLIC_URL=https://dev.dealdo.site POSTGRES_PASSWORD=ci AUTH_SECRET=ci
+  docker compose -p dealdo-test -f ../../docker-compose.prod.yml -f "$tmp/with-sentry.yml" -f ../dev-vps.yml config --format json |
+  python3 -c '
+import json,sys
+services=json.load(sys.stdin)["services"]
+mounts=[(n,v) for n,s in services.items() for v in s.get("volumes",[]) if v["target"]=="/run/secrets/dealdo-sentry-dsn"]
+assert len(mounts)==1 and mounts[0][0]=="backend" and mounts[0][1]["read_only"]
+assert mounts[0][1]["bind"]["create_host_path"] is False'
+)
 cp ../holding.caddy "$tmp/production.caddy"
 docker run --rm -v "$tmp:/etc/caddy:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 docker compose config --format json | python3 -c '
 import sys,json
 s=json.load(sys.stdin)["services"]
 assert all(not v.get("ports") for k,v in s.items() if k!="grafana")
+assert not any(k in s["grafana"]["environment"] for k in ("GF_SECURITY_ADMIN_PASSWORD","GF_SECURITY_SECRET_KEY"))
 assert s["grafana"]["ports"][0]["host_ip"]=="127.0.0.1"'
 docker compose up -d
 bash check.sh

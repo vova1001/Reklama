@@ -39,9 +39,9 @@ systemctl start dealdo-{sample,live}.service
 test -s data/metrics/sample.prom
 grep -Fxq 'dealdo_live_up{env="dev",service="http-metrics"} 1.0' data/metrics/live.prom || { echo "DEV backend metrics unavailable. Check deployed image and dealdo-live.service"; exit 1; }
 grep -Eq '^dealdo_sample_seconds\{env="dev"\} [1-9]' data/metrics/sample.prom
-if ! grep -Fxq 'grafana.dealdo.site {' "$routes/Caddyfile"; then
+bash portal.sh "$routes/Caddyfile" "$routes/next.Caddyfile"
+if ! cmp -s "$routes/Caddyfile" "$routes/next.Caddyfile"; then
   cp "$routes/Caddyfile" Caddyfile.before
-  bash portal.sh Caddyfile.before "$routes/next.Caddyfile"
   "${edge[@]}" run --rm --no-deps edge caddy validate --config /etc/caddy/next.Caddyfile --adapter caddyfile
   mv "$routes/next.Caddyfile" "$routes/Caddyfile"
   if ! "${edge[@]}" restart edge ||
@@ -52,7 +52,15 @@ if ! grep -Fxq 'grafana.dealdo.site {' "$routes/Caddyfile"; then
     echo 'Previous routes restored'
     exit 1
   fi
+else
+  rm -f "$routes/next.Caddyfile"
 fi
 curl -fsS --max-time 12 https://grafana.dealdo.site/api/health | grep -q '"ok"'
 [[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://grafana.dealdo.site/api/user) == 401 ]]
+[[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://grafana.dealdo.site/metrics) == 404 ]]
+printf '%s\n' "$code" >installed-tree
+flock -u 9
+exec 9>&-
 echo 'OK https://grafana.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'
+
+if [[ ${1:-} == --setup ]]; then bash setup.sh; fi

@@ -1,0 +1,68 @@
+name: DealDo availability
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/availability.yml', 'deploy/ops/external/**']
+  pull_request:
+    paths: ['.github/workflows/availability.yml', 'deploy/ops/external/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - run: python3 -m unittest discover -s deploy/ops/external
+      - run: python3 deploy/ops/external/check.py --env dev
+
+  probe:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    name: probe-${{ matrix.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: ${{ fromJSON(vars.PROD_ENABLED == 'true' && '["dev","prod"]' || '["dev"]') }}
+    concurrency: dealdo-availability-${{ matrix.stage }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - id: website
+        name: HTTPS and page checks
+        env:
+          CHECK_GRAFANA: ${{ matrix.stage == 'dev' && vars.UPTIME_GRAFANA == 'true' }}
+        run: python3 deploy/ops/external/check.py --env "${{ matrix.stage }}"
+      - name: Determine state transition
+        id: transition
+        if: always() && (steps.website.outcome == 'failure' || steps.website.outcome == 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.website.outcome }}
+          STAGE: ${{ matrix.stage }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          previous=$(gh api --method GET "$api/workflows/availability.yml/runs" -f event=schedule -f status=completed -F per_page=1 --jq '.workflow_runs[0].id // empty') || previous=
+          last=
+          if [[ $previous =~ ^[0-9]+$ ]]; then
+            last=$(gh api "$api/runs/$previous/jobs" --jq ".jobs[] | select(.name==\"probe-$STAGE\") | .steps[] | select(.name==\"HTTPS and page checks\") | .conclusion") || last=
+          fi
+          if [[ $RESULT == failure && $last != failure ]]; then echo state=down >> "$GITHUB_OUTPUT"; fi
+          if [[ $RESULT == success && $last == failure ]]; then echo state=recovered >> "$GITHUB_OUTPUT"; fi
+      - name: Optional separate Telegram receiver
+        if: always() && steps.transition.outputs.state != ''
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.UPTIME_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.UPTIME_CHAT_ID }}
+        run: |
+          if [[ -z $TELEGRAM_BOT_TOKEN && -z $TELEGRAM_CHAT_ID ]]; then echo "Telegram is not configured"; exit 0; fi
+          python3 deploy/ops/external/notify.py --env "${{ matrix.stage }}" --state "${{ steps.transition.outputs.state }}"

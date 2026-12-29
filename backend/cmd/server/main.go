@@ -28,6 +28,7 @@ import (
 	tgverify "ohvat/backend/internal/gateway/platforms/telegram"
 	"ohvat/backend/internal/gateway/platforms/youtube"
 	"ohvat/backend/internal/gateway/qrcode"
+	"ohvat/backend/internal/gateway/sentry"
 	"ohvat/backend/internal/gateway/storage"
 	tggw "ohvat/backend/internal/gateway/telegram"
 	"ohvat/backend/internal/logx"
@@ -176,6 +177,9 @@ func run(log *slog.Logger) error {
 		Origin: cfg.Origin(), SecureCookies: cfg.SecureCookies(),
 		APILimiter: lims.api, AuthLimiter: lims.auth, UserLimiter: lims.user, UploadLimiter: lims.upload, DraftLimiter: lims.draft,
 		AdminLimiter: lims.admin, MFALimiter: lims.mfa, ComplaintLimiter: lims.complaint,
+	}
+	if reporter := sentry.Open(ctx, cfg.Origin(), log); reporter != nil {
+		opts.Reporter = reporter
 	}
 	if cfg.BotEnabled() {
 		bot = service.NewBot(service.BotDeps{Auth: auth, Users: authRepo, Chats: tgRepo, Messenger: outbox, Social: social, Log: log},

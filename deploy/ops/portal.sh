@@ -6,7 +6,9 @@ from pathlib import Path
 import sys
 src = Path(sys.argv[1]).read_text()
 new = Path('portal.caddy').read_text()
-old = new.replace('grafana.dealdo.site', 'admin.dev.dealdo.site')
+previous = new[:new.index('\theader Referrer-Policy')] + new[new.index('\treverse_proxy'):]
+src = src.replace(previous, new)
+old = previous.replace('grafana.dealdo.site', 'admin.dev.dealdo.site')
 if old in src:
     src = src.replace(old, '').replace('s3.dev.dealdo.site, s3.dealdo.site, admin.dealdo.site {',
         's3.dev.dealdo.site, admin.dev.dealdo.site, s3.dealdo.site, admin.dealdo.site {')

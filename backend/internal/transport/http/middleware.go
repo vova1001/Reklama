@@ -38,6 +38,8 @@ func requestID(next http.Handler) http.Handler {
 		// Клиент может выбрать X-Request-Id. Код для поддержки всегда создаёт сервер.
 		var buf [16]byte
 		_, _ = rand.Read(buf[:])
+		buf[6] = buf[6]&0x0f | 0x40
+		buf[8] = buf[8]&0x3f | 0x80
 		supportID := hex.EncodeToString(buf[:])
 		w.Header().Set("X-Support-ID", supportID)
 		ctx := logx.WithSupportID(logx.WithRequestID(r.Context(), id), supportID)
@@ -45,19 +47,19 @@ func requestID(next http.Handler) http.Handler {
 	}))
 }
 
-func recoverer(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if rec := recover(); rec != nil {
-				if rec == http.ErrAbortHandler {
-					panic(rec)
-				}
-				slog.ErrorContext(r.Context(), "паника в обработчике", "panic", rec)
-				writeError(w, http.StatusInternalServerError, "internal", "Что-то пошло не так. Попробуйте позже.")
+func serveSafely(w http.ResponseWriter, r *http.Request, next http.Handler) (panicCaught bool) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			if rec == http.ErrAbortHandler {
+				panic(rec)
 			}
-		}()
-		next.ServeHTTP(w, r)
-	})
+			panicCaught = true
+			slog.ErrorContext(r.Context(), "паника в обработчике")
+			writeError(w, http.StatusInternalServerError, "internal", "Что-то пошло не так. Попробуйте позже.")
+		}
+	}()
+	next.ServeHTTP(w, r)
+	return false
 }
 
 // noStore — ответы API с личными данными не кэшируются.
