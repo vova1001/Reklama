@@ -146,7 +146,7 @@ func (s *Server) getMedia(w http.ResponseWriter, r *http.Request) {
 	size, err := strconv.Atoi(strings.TrimSuffix(name, ".webp"))
 	video := name == "video" // видео страницы — один файл как есть (size 0)
 	if video {
-		size, err = 0, nil
+		size = 0
 	} else if err != nil || !strings.HasSuffix(name, ".webp") || size == 0 {
 		http.NotFound(w, r)
 		return
