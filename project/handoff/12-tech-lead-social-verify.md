@@ -6,12 +6,12 @@
 **Архитектура:** в service — интерфейс `PlatformVerifier` (Start → инструкция/ссылка, Check → владелец+подписчики, Refresh → статистика); реализации в `gateway/platforms/<площадка>`; таблицы `social_accounts` (площадка, handle/id, статус: unverified|pending|verified|failed, метод, подписчики, verified_at, refreshed_at) и `social_stats_history`; фоновая горутина обновляет статистику раз в сутки с лимитами API и jitter; цифры в анкете берутся только отсюда (ручной ввод подписчиков убрать для подтверждённых).
 
 **Методы по площадкам:**
-1. **Telegram (канал)** — автор добавляет @reklama_auth_bot в канал админом (без прав); бот по `my_chat_member` получает канал, через `getChatAdministrators` проверяет, что Telegram-аккаунт автора (из входа через Telegram или привязки) — создатель/админ; подписчики — `getChatMemberCount`. Полностью автоматически.
+1. **Telegram (канал)** — автор добавляет бота авторизации в канал админом (без прав); бот по `my_chat_member` получает канал, через `getChatAdministrators` проверяет, что Telegram-аккаунт автора (из входа через Telegram или привязки) — создатель/админ; подписчики — `getChatMemberCount`. Полностью автоматически.
 2. **YouTube** — отдельная кнопка «Подключить YouTube»: Google OAuth с доп. областью `youtube.readonly` (инкрементально, только при подключении), `channels.list?mine=true` → id, название, подписчики (если скрыты — пометка), просмотры. Токен обновления хранить зашифрованно (AES-GCM, ключ `TOKEN_ENC_KEY`), только для обновления статистики.
 3. **VK** — «Подключить VK»: VK ID OAuth (`VK_CLIENT_ID/SECRET`), профиль → подписчики; для сообщества — `groups.get filter=admin` и `members_count`. Без ключей — кнопка скрыта, доступен метод кода (п.4).
 4. **TikTok, Instagram, Threads (и запасной для всех)** — «код в описании профиля»: выдаём код `ohvat-XXXX` (живёт 24 ч), автор ставит его в bio, нажимает «Проверить» — сервер загружает публичную страницу профиля (таймаут, лимит, честный User-Agent сервиса), ищет код и число подписчиков. Если страницу получить нельзя (закрыто/нужен вход) — статус `pending`: автор прикладывает скрин статистики, проверка вручную позже (метод модератора за интерфейсом, без админки). Официальные API TikTok/Meta — интерфейсы готовы, реализации позже (нужно зарубежное юрлицо и проверка приложений).
 - Фронт (стиль приложения, крупно и понятно): в анкете раздел «Соцсети» — список площадок, у каждой статус и одна кнопка действия; пошаговая инструкция в 2–3 строки; повторная проверка; отвязка.
-- Лимиты на проверки, защита от SSRF при загрузке страниц (только разрешённые домены площадок), тесты на фейках, e2e на Telegram (подставной API) и код в описании (подставной сервер). Переменные — в render.yaml/.env.example.
+- Лимиты на проверки, защита от SSRF при загрузке страниц (только разрешённые домены площадок), тесты на фейках, e2e на Telegram (подставной API) и код в описании (подставной сервер). Переменные — в .env.example.
 - Скриншоты не нужны. Коммит, не пушить. Отчёт 3 строки + дерево по слоям + что нужно от заказчика (ключи VK, область YouTube в Google).
 
 ## Отчёт (техлид)
@@ -72,7 +72,7 @@ frontend/src/
   components/app/ CardForm, CreatorPage, CreatorTile, TaskForm; lib/format.ts; content/app.ts; styles/app.css;
   icons: youtube, instagram, at-sign, refresh-cw; lib/api.gen.ts
   tests/e2e/ social.ts, social.spec.ts нов.; listings.spec.ts (анкета — через подтверждение Telegram)
-окружение: render.yaml, .env.example, docker-compose*.yml, CI (покрытие новых пакетов); README,
+окружение: .env.example, docker-compose*.yml, CI (покрытие новых пакетов); README,
   project/architecture.md, project/design/tokens.md
 ```
 
@@ -80,9 +80,9 @@ frontend/src/
 1. **YouTube (Google Cloud, тот же проект, что вход через Google):** включить YouTube Data API v3; в OAuth client
    добавить Authorized redirect URI `${PUBLIC_URL}/api/social/youtube/callback`; на экране согласия добавить область
    `https://www.googleapis.com/auth/youtube.readonly` и пройти проверку приложения Google (область «чувствительная»;
-   до проверки — до 100 тестовых пользователей, их почты внести в Test users). В Render — `TOKEN_ENC_KEY`
-   (создаётся сам из render.yaml; при переезде перенести тот же ключ).
-2. **Telegram:** ничего нового — тот же бот @reklama_auth_bot.
+   до проверки — до 100 тестовых пользователей, их почты внести в Test users). При переносе данных сохраните прежний
+   `TOKEN_ENC_KEY`, чтобы расшифровать ранее сохранённые токены.
+2. **Telegram:** тот же бот авторизации.
 3. **На потом (кнопки «Скоро»):** VK — приложение VK ID (`VK_CLIENT_ID`, redirect `${PUBLIC_URL}/api/social/vk/callback`,
    доступ `groups`); TikTok — Login Kit (`user.info.basic`, `user.info.stats`, проверка приложения); Instagram и
    Threads — приложение Meta (Instagram API with Instagram Login — `instagram_business_basic`, только

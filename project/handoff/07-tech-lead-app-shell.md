@@ -67,7 +67,7 @@ Dockerfile           изм.  стадия test (Debian + cgo) — make test с 
   `scripts/app.ts` (нов.), `scripts/auth.ts` и `lib/client.ts` (общий клиент API); `lib/auth.ts` (профили, адрес посетителя);
   `content/app.ts`; `styles/app.css` (нов.), `global.css` (токены), `auth.css` (без анкеты и кабинета); иконки Lucide.
   Тесты: `tests/e2e/app.spec.ts` (нов.), `auth.spec.ts`, `telegram.spec.ts` (изм.).
-- **Окружение:** `.env.example`, `render.yaml`, `docker-compose*.yml` (Redis для тестов, шире лимиты в e2e), CI (Redis),
+- **Окружение:** `.env.example`, `docker-compose*.yml` (Redis для тестов, шире лимиты в e2e), CI (Redis),
   `README.md`, `project/architecture.md`, `project/design/tokens.md` (нов.).
 
 ### Вопросы к заказчику

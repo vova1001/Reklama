@@ -1,4 +1,4 @@
-# Охват
+# DealDo
 
 Площадка рекламы у авторов видео с оплатой за результат. В проекте есть публичные страницы, вход, кабинет бизнеса и автора, редакторы и модерация. [Архитектура фронтенда и проверки](frontend/README.md).
 
@@ -49,23 +49,29 @@ project/    бриф, ТЗ, макет, задачи (handoff/), architecture.md
 
 ## Настройки
 
-Все — переменные окружения, образец — `.env.example` (без значений). Паролей и ключей в репозитории нет.
-Лимиты запросов (`RATE_LIMIT_*`, `TELEGRAM_WEBHOOK_*`) считаются в памяти процесса; для нескольких серверов задайте
-`REDIS_URL` — лимиты станут общими (при сбое Redis временно считаются в памяти, сайт работает).
+Пример настроек находится в [`.env.example`](.env.example). Для DEV и PROD используйте отдельные секреты.
 
-Фото из приложения (аватар, обложки, примеры работ) по умолчанию хранятся в PostgreSQL (`MEDIA_STORE=postgres` —
-подходит для хостинга без диска). Переход на S3-совместимое хранилище (Cloudflare R2, Яндекс Object Storage, MinIO) —
-`MEDIA_STORE=s3` и `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`,
-без правки кода; уже загруженные файлы — перенести копией ключей `media/…` из таблицы `media_blobs` в корзину.
-Лимиты фото и заданий — `MEDIA_*`, `RATE_LIMIT_UPLOAD_*`, `TASKS_MAX_PER_USER`, `MODERATION_SUBMITS_PER_DAY`.
-Redis (`REDIS_URL`; локально — сервис `redis` в docker-compose, на Render — Key Value `ohvat-kv`) — лимиты и черновики
-форм редактора; без него — память процесса и PostgreSQL. Проверка заданий и анкет — `MODERATION_MODE`: `auto` (по умолчанию, сразу публикуются) или `manual` (ждут модератора).
+В локальном Compose и на Servury сервис `redis` хранит данные сессий, коды входа, лимиты запросов и черновики.
+При заданном `REDIS_URL` для авторизации нужен Redis. Для черновиков резервным хранилищем служит PostgreSQL,
+а при сбое общего лимитера запросы временно ограничивает сам процесс.
+
+Локально медиа сохраняются в PostgreSQL (`MEDIA_STORE=postgres`). На DEV файл [storage.yml](deploy/storage.yml)
+подключает приватный S3 в SeaweedFS. При переносе файлов [скрипт подключения DEV](deploy/connect-dev.sh)
+копирует исходные объекты и сверяет данные перед переключением.
+Лимиты фото и заданий задают `MEDIA_*`, `RATE_LIMIT_UPLOAD_*`, `TASKS_MAX_PER_USER` и `MODERATION_SUBMITS_PER_DAY`.
+Для модерации `MODERATION_MODE=auto` сразу публикует отправленное задание или анкету, а `manual` оставляет их на проверке.
 
 Подтверждение соцсетей автора: Telegram работает с ботом (`TELEGRAM_*`) — автор добавляет бота в канал или группу;
 YouTube — ключи Google + `TOKEN_ENC_KEY` (токены площадок хранятся только зашифрованно, AES-256-GCM;
 `openssl rand -base64 32`; при переезде перенести тот же ключ) и redirect URI `${PUBLIC_URL}/api/social/youtube/callback`
 в Google Cloud. Остальные площадки — «Скоро». Цифры обновляются раз в `SOCIAL_REFRESH_HOURS` (24).
 
-Бесплатный Render усыпляет сервис через 15 минут без запросов: `KEEPALIVE_URL` (= `PUBLIC_URL`) включает самопинг —
-бэкенд раз в 10 минут запрашивает `KEEPALIVE_URL/healthz` через публичный адрес (в журнал — только ошибки); пусто —
-выключено. Workflow `.github/workflows/keepalive.yml` — запасной.
+## Выкладка и мониторинг
+
+После проверки ветки `dev` GitHub Actions публикует образы в GHCR и обновляет [DEV](https://dev.dealdo.site).
+Выпуск в PROD выполняется отдельно через `main` после приёмки той же версии на DEV.
+Доступность сайта проверяют [CD DEV](.github/workflows/cd-dev.yml) и [внешний мониторинг](.github/workflows/availability.yml).
+
+- [Порядок выпуска](CONTRIBUTING.md)
+- [Устройство VPS и подключение домена](deploy/README.md)
+- [Grafana, Telegram и резервное копирование](deploy/ops/README.md)
