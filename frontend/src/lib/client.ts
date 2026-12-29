@@ -7,12 +7,29 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const NET_ERROR: ApiError = { code: 'network', message: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.' };
 
+/** Для 5xx показываем только безопасное сообщение и код из ответа DealDo. */
+export function serverFailure(status: number, id: string | null): string | undefined {
+  if (status < 500 || status > 599) return;
+  const message = 'Ошибка сервера. Попробуйте позже.';
+  return id && /^[0-9a-f]{32}$/.test(id) ? `${message} Код обращения: ${id}` : message;
+}
+
+export class ConfigFailure extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 // ===== API =====
 let csrf = '';
 /** CSRF-токен для запросов вне api() (загрузка файлов через XHR); force — получить заново. */
 export async function csrfToken(force = false): Promise<string> {
   if (csrf && !force) return csrf;
   const res = await fetch('/api/auth/config', { credentials: 'same-origin', signal: AbortSignal.timeout(10_000) });
+  const failure = serverFailure(res.status, res.headers.get('X-Support-ID'));
+  if (failure) throw new ConfigFailure(res.status, failure);
   if (!res.ok) throw new Error(String(res.status));
   csrf = ((await res.json()) as { csrfToken: string }).csrfToken;
   return csrf;
@@ -36,7 +53,10 @@ export async function api<T>(method: Method, path: string, body?: unknown, retri
     if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
     const json = await res.json().catch(() => null);
     if (res.ok) return { ok: true, status: res.status, data: json as T };
-    const error: ApiError = json?.error ?? { code: 'internal', message: 'Что-то пошло не так. Попробуйте позже.' };
+    const failure = serverFailure(res.status, res.headers.get('X-Support-ID'));
+    const error: ApiError = failure
+      ? { code: 'internal', message: failure }
+      : json?.error ?? { code: 'internal', message: 'Что-то пошло не так. Попробуйте позже.' };
     const ra = Number(res.headers.get('Retry-After'));
     if (ra > 0 && !error.retryAfter) error.retryAfter = ra;
     if (res.status === 403 && error.code === 'csrf' && !retried) {
@@ -44,7 +64,8 @@ export async function api<T>(method: Method, path: string, body?: unknown, retri
       return api<T>(method, path, body, true, timeout);
     }
     return { ok: false, status: res.status, error };
-  } catch {
+  } catch (e) {
+    if (e instanceof ConfigFailure) return { ok: false, status: e.status, error: { code: 'internal', message: e.message } };
     return { ok: false, status: 0, error: NET_ERROR };
   }
 }

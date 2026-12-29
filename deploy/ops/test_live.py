@@ -1,0 +1,55 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import live
+from live import event, render_http
+
+ROW = dict(method="GET", route="/api/tasks/{id}", counts={"200": 9, "503": 1},
+           buckets={bound: 0 if bound == "0.005" else 10 for bound in live.BOUNDS}, sum=0.1)
+
+
+class TestLive(unittest.TestCase):
+    def test_labels(self):
+        for env in ["dev", "prod"]:
+            result = render_http([ROW], env)
+            self.assertIn(f'dealdo_backend_5xx_total{{env="{env}"}} 1', result)
+            self.assertIn(f'dealdo_http_requests_total{{env="{env}",method="GET",route="/api/tasks/{{id}}",status="503"}} 1', result)
+            self.assertIn(f'dealdo_http_duration_seconds_count{{env="{env}",method="GET",route="/api/tasks/{{id}}"}} 10', result)
+        self.assertIn('dealdo_backend_5xx_total{env="dev"} 0', render_http([], "dev"))
+        browser = dict(ROW, method="POST", route="/api/telemetry/js-error", counts={"204":10})
+        self.assertIn('dealdo_browser_reports_total{env="prod"} 10', render_http([browser], "prod"))
+
+    def test_bad_rows(self):
+        bad = copy.deepcopy(ROW)
+        bad["buckets"]["0.1"] = 1
+        for rows in [[bad], [ROW, ROW], [dict(ROW, route='/api/tasks?token=secret')],
+                     [dict(ROW, method='GET"')], [dict(ROW, counts={'200': 4})]]:
+            with self.assertRaises(ValueError):
+                render_http(rows, "dev")
+
+    def test_sanitized_event(self):
+        record = dict(msg="http", path="/api/tasks/personal?key=secret", method="GET",
+                      route=ROW["route"], ms=90, status=503, support_id="a"*32, request_id="private")
+        self.assertEqual(event(json.dumps(record), "backend"),
+                         dict(service="backend", method="GET", route=ROW["route"], status=503, ms=90, support_id="a"*32))
+        self.assertNotIn("support_id", event(json.dumps(dict(record, support_id="spoof")), "backend"))
+        self.assertIsNone(event(json.dumps(dict(record, route=record["path"])), "backend"))
+        self.assertIsNone(event('{"msg":"OTP 1234","email":"a@b.c"}', "backend"))
+        self.assertNotIn("secret", str(event('{"level":"ERROR","err":"secret"}','backend')))
+
+    def test_metrics_independent_of_logs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(live, "DATA", Path(tmp)), \
+                patch.object(live, "run", return_value=json.dumps([ROW])), \
+                patch.object(live, "read_events", side_effect=TimeoutError()):
+            Path(tmp, "events").mkdir()
+            metrics = live.live("dev")
+            self.assertIn('dealdo_live_up{env="dev",service="backend-logs"} 0.0', metrics)
+            self.assertIn('dealdo_backend_5xx_total{env="dev"} 1', metrics)
+
+
+if __name__ == "__main__":
+    unittest.main()

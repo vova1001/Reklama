@@ -20,7 +20,7 @@ if [[ -f telegram.token && -f telegram.chat ]]; then
         chat_id: $chat
         send_resolved: true
         parse_mode: HTML
-        message: 'DealDo {{ .CommonLabels.env }} {{ .Status }} — {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} https://grafana.dealdo.site/'
+        message: 'DealDo {{ .CommonLabels.env }} {{ .Status }} — {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} {{ .CommonLabels.method }} {{ .CommonLabels.route }} https://grafana.dealdo.site/d/dealdo-dev?var-env={{ or .CommonLabels.env "dev" }}'
 CFG
 fi
 chmod 644 alerts/alertmanager.yml

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"log/slog"
 	"net"
 	"net/http"
@@ -34,22 +35,14 @@ func requestID(next http.Handler) http.Handler {
 	return middleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := middleware.GetReqID(r.Context())
 		w.Header().Set("X-Request-Id", id)
-		next.ServeHTTP(w, r.WithContext(logx.WithRequestID(r.Context(), id)))
+		// Клиент может выбрать X-Request-Id. Код для поддержки всегда создаёт сервер.
+		var buf [16]byte
+		_, _ = rand.Read(buf[:])
+		supportID := hex.EncodeToString(buf[:])
+		w.Header().Set("X-Support-ID", supportID)
+		ctx := logx.WithSupportID(logx.WithRequestID(r.Context(), id), supportID)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	}))
-}
-
-// logRequests — строка журнала на запрос: метод, путь (без строки запроса — в ней коды Google), статус, время.
-func logRequests(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(ww, r)
-		if r.URL.Path == "/healthz" {
-			return
-		}
-		slog.InfoContext(r.Context(), "http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
-			"ms", time.Since(start).Milliseconds())
-	})
 }
 
 func recoverer(next http.Handler) http.Handler {
@@ -59,7 +52,7 @@ func recoverer(next http.Handler) http.Handler {
 				if rec == http.ErrAbortHandler {
 					panic(rec)
 				}
-				slog.ErrorContext(r.Context(), "паника в обработчике", "panic", rec, "path", r.URL.Path)
+				slog.ErrorContext(r.Context(), "паника в обработчике", "panic", rec)
 				writeError(w, http.StatusInternalServerError, "internal", "Что-то пошло не так. Попробуйте позже.")
 			}
 		}()
