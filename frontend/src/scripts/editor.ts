@@ -376,17 +376,17 @@ async function start(form: HTMLFormElement) {
 
   const cityList = $('[data-city-list]', form);
   if (city && cityList) new CityCombobox(city, cityList, changed);
-  const genderSelect = $('[data-select="gender"]', form);
+  const genderSelect = $<HTMLButtonElement>('[data-select="gender"]', form);
   const genderList = $('[data-select-list]', form);
   if (genderSelect && genderList) new SelectCombobox(genderSelect, genderList, [
     { value: 'any', title: 'Любая' },
     { value: 'female', title: 'Преимущественно женская' },
     { value: 'male', title: 'Преимущественно мужская' },
   ], changed);
-  const languageSelect = $('[data-select="language"]', form);
+  const languageSelect = $<HTMLButtonElement>('[data-select="language"]', form);
   const languageList = $('[data-language-list]', form);
   if (languageSelect && languageList) new SelectCombobox(languageSelect, languageList, CONTENT_LANGUAGES.map((title) => ({ value: title, title })), changed);
-  const rightsSelect = $('[data-select="usageRights"]', form);
+  const rightsSelect = $<HTMLButtonElement>('[data-select="usageRights"]', form);
   const rightsList = $('[data-rights-list]', form);
   const syncUsageDays = () => {
     const box = $('[data-usage-days]', form);

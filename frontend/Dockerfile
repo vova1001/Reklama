@@ -1,4 +1,4 @@
-# Сайт (Astro, рендер на сервере). REGISTRY — откуда брать базовые образы.
+# Сайт (Next.js, рендер на сервере). REGISTRY — откуда брать базовые образы.
 ARG REGISTRY=docker.io/library
 FROM ${REGISTRY}/node:22-alpine AS build
 WORKDIR /app
@@ -15,8 +15,11 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/.next ./.next
+COPY --from=build /app/public ./public
+COPY --from=build /app/src/icons ./src/icons
+COPY --from=build /app/next.config.mjs ./
 USER node
 EXPOSE 4321
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 CMD wget -qO- http://127.0.0.1:4321/robots.txt >/dev/null || exit 1
-CMD ["node", "dist/server/entry.mjs"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]

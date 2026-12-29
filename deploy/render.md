@@ -1,7 +1,7 @@
 # Выкладка на Render (бесплатно) + база Neon
 
 Сервис Render: `ohvat` → https://ohvat-jif6.onrender.com (ветка `claude/dazzling-newton-li353f`, автовыкладка при каждом пуше).
-Образ: `deploy/render/Dockerfile` (nginx + Astro + Go в одном контейнере).
+Образ: `deploy/render/Dockerfile` (nginx + Next.js + Go в одном контейнере).
 
 ## База Neon — один раз
 База создана: Neon, проект `ohvat` (Frankfurt), подключена к Render (DATABASE_URL в настройках сервиса). Ниже — как пересоздать вручную.

@@ -1,6 +1,6 @@
 # Охват
 
-Площадка рекламы у авторов видео с оплатой за результат. Сейчас готова главная страница и каркас всего проекта.
+Площадка рекламы у авторов видео с оплатой за результат. В проекте есть публичные страницы, вход, кабинет бизнеса и автора, редакторы и модерация. [Архитектура фронтенда и проверки](frontend/README.md).
 
 ## Запуск
 
@@ -24,7 +24,7 @@ docker compose up --build        # или: make dev (создаст .env со с
 | `make test` | тесты бэка в Docker: модульные и интеграционные на настоящей PostgreSQL, покрытие |
 | `make e2e` | e2e на Playwright против поднятого сайта (375 / 768 / 1440) |
 | `make screens` | скриншоты главной 375 / 768 / 1440 в `project/screens/` |
-| `make lint` | `gofmt`, `go vet`, `astro check` |
+| `make lint` | `gofmt`, `go vet`, `npm run check` |
 | `make gen` | код `store` из SQL (sqlc) и типы фронта из `backend/api/openapi.yaml` |
 | `make down` | остановить |
 
@@ -34,7 +34,7 @@ docker compose up --build        # или: make dev (создаст .env со с
 
 ```
 backend/    Go 1.25: api/openapi.yaml (контракт), cmd/server, internal/{transport/{http,telegram},service,repository,ratelimit,gateway,store,domain,config,logx}, migrations/, queries/
-frontend/   Astro + Tailwind 4: src/{components,content,lib,pages,scripts,styles}, public/{fonts,img}, tests/e2e
+frontend/   Next.js + Tailwind 4: src/{app,features,shared,server,content,lib,scripts,styles}, public/{fonts,img}, tests/e2e
 deploy/     nginx.conf — единый вход: / → сайт, /api и /healthz → API
 project/    бриф, ТЗ, макет, задачи (handoff/), architecture.md, screens/
 ```

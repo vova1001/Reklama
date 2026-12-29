@@ -1,8 +1,10 @@
 name: ci
 on:
   pull_request:
-  push:
-    branches: [main]
+    branches: [main, dev]
+  workflow_call:
+
+permissions: { contents: read }
 
 jobs:
   backend:
@@ -39,20 +41,62 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
-      - run: npx astro check
+      - run: npm run check
       - run: npm run build
+      - run: npm run test:security
+      - run: npm audit --omit=dev --audit-level=high
 
   e2e:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [frontend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up --build -d --wait
+      - run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d --wait
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: frontend
-      - run: npx playwright test
+      - name: Rehearse database restore with disposable E2E data
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml exec -T db pg_dump -U ohvat -d ohvat -Fc > "$RUNNER_TEMP/test.dump"
+          bash deploy/restore-drill.sh "$RUNNER_TEMP/test.dump"
+      - run: npx playwright test --workers=3
         working-directory: frontend
       - if: failure()
-        run: docker compose logs
+        run: docker compose ps -a
+
+  route:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: backend/go.mod, cache-dependency-path: backend/go.sum }
+      - name: Validate isolated VPS stacks
+        run: |
+          for f in deploy/*.sh; do bash -n "$f"; done
+          bash deploy/verify-compose.sh
+          bash deploy/test-dev-https.sh
+          bash deploy/check-edge.sh
+      - name: Validate source and target
+        if: github.event_name == 'pull_request'
+        env:
+          SOURCE: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$TARGET" == main ]]; then
+            [[ "$SOURCE_REPO" == "$GITHUB_REPOSITORY" && "$SOURCE" == dev ]]
+          elif [[ "$SOURCE" == main ]]; then
+            [[ "$SOURCE_REPO" == "$GITHUB_REPOSITORY" ]]
+          else
+            [[ "$SOURCE" =~ ^(feature|fix|chore|refactor|hotfix)/[0-9]+-[a-z0-9-]+$ ]]
+          fi
+
+  monitoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: bash deploy/ops/ci.sh

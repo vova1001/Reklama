@@ -18,10 +18,10 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Redis: общие лимиты и черновики форм редактора (без него — в памяти и PostgreSQL)
+  # Redis: сессии, коды входа, лимиты и черновики
   redis:
     image: ${REGISTRY:-docker.io/library}/redis:7-alpine
-    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

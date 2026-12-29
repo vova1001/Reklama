@@ -36,8 +36,12 @@ export const member = (tgId: number, c: Chat, status: string) => ({
 /** «Подключить» Telegram в анкете → токен из ссылки на бота. */
 export async function startTelegram(page: Page): Promise<string> {
   const row = page.locator('[data-platform="telegram"]');
-  await row.locator('[data-act]').click();
   const go = row.locator('.soc-go');
+  const previous = await go.count() ? await go.getAttribute('href') : null;
+  const started = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/me/social/telegram/start');
+  await row.locator('[data-act]').click();
+  expect((await started).ok()).toBeTruthy();
+  if (previous) await expect(go).not.toHaveAttribute('href', previous);
   await expect(go).toBeVisible();
   const href = (await go.getAttribute('href')) ?? '';
   const m = href.match(/^https:\/\/t\.me\/ohvat_test_bot\?start=ch_([A-Za-z0-9_-]{43})$/);

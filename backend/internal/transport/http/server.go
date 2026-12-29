@@ -204,6 +204,14 @@ func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestID, logRequests, recoverer)
 	r.Get("/healthz", s.getHealth)
+	// Anonymous counter only. Never accept stack traces or user data.
+	r.With(limit(s.opt.APILimiter, byIP("browser-error:"))).Post("/api/telemetry/js-error", func(w http.ResponseWriter, r *http.Request) {
+		if s.opt.Origin == "" || r.Header.Get("Origin") != s.opt.Origin || r.ContentLength != 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	r.With(limit(s.opt.APILimiter, byIP("media:"))).Get("/media/{id}/{file}", s.getMedia)
 	if s.opt.TelegramWebhook != nil {
 		r.Post("/api/telegram/webhook", s.opt.TelegramWebhook.ServeHTTP)

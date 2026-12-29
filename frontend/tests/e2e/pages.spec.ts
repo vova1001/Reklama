@@ -1,12 +1,13 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { jsErrors, login, uniq } from './helpers';
 import { botOn, chatId, connectTelegram, tgUser, type Chat } from './social';
 
 // Страница бизнеса и профиль автора (задача 14): конструктор блоков (добавить, перетащить, удалить), фото, видео
 // по ссылке, черновик без потерь, публикация (MODERATION_MODE=auto — сразу), страница по ссылке для всех, смена адреса
-// (прежний — 301 на новый), ссылка на страницу бизнеса со страницы задания; автор — профиль с подтверждёнными каналами.
+// (прежний — 308 на новый), ссылка на страницу бизнеса со страницы задания; автор — профиль с подтверждёнными каналами.
 
-const photo = new URL('./fixtures/photo.jpg', import.meta.url).pathname;
+const photo = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url));
 const rnd = () => Math.random().toString(36).slice(2, 8);
 
 async function csrf(page: Page) {
@@ -109,7 +110,7 @@ test('бизнес: страница из блоков с фото и видео
   const frame = pg.locator('.pg-video iframe');
   await expect(frame).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
   await expect(frame).toHaveAttribute('sandbox', /allow-scripts/);
-  await expect(pg.locator('.pg-contacts a[href="https://zerno.example.com"]')).toBeVisible();
+  await expect(pg.locator('.pg-contacts a[href="https://zerno.example.com/"]')).toBeVisible();
   await expect(pg.locator('.pg-facts li')).toHaveCount(2);
 
   // гость (без входа) — видит страницу и фото
@@ -139,11 +140,11 @@ test('бизнес: страница из блоков с фото и видео
   await page.waitForURL(`**/b/${slug}`);
   await expect(page.locator('[data-block="tasks"] .tile')).toHaveCount(1);
 
-  // новый адрес; прежний — 301 на новый, у гостя тоже
+  // новый адрес; прежний — 308 на новый, у гостя тоже
   const slug2 = `${slug}-new`;
   expect((await page.request.put('/api/me/pages/business/slug', { headers: h, data: { slug: slug2 } })).status()).toBe(200);
   const old = await gp.request.get(`/b/${slug}`, { maxRedirects: 0 });
-  expect(old.status()).toBe(301);
+  expect(old.status()).toBe(308);
   expect(old.headers().location).toBe(`/b/${slug2}`);
   await gp.goto(`/b/${slug}`);
   await gp.waitForURL(`**/b/${slug2}`);

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // Админка насквозь: вход администратора из ADMIN_EMAILS с настройкой 2FA (TOTP), опубликовать и отклонить
 // задание из очереди (горячие клавиши, решение применяется через 10 с), жалоба пользователя → блокировка владельца.
 // Задания на проверку кладутся в базу напрямую (в e2e режим проверки — auto, общий для всех тестов).
@@ -6,7 +7,7 @@ import { createHmac } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { jsErrors, login, uniq } from './helpers';
 
-const repo = new URL('../../../', import.meta.url).pathname;
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const sql = (q: string) => execSync(`docker compose exec -T db psql -U ohvat -d ohvat -tAc "${q}"`, { cwd: repo, encoding: 'utf8' }).trim();
 
 function totp(secretB32: string, at = Date.now()): string {

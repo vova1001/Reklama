@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { jsErrors, login, uniq } from './helpers';
 
-const ready = (page: import('@playwright/test').Page) => expect(page.locator('[data-editor][data-ready]')).toHaveCount(1);
+const ready = (page: import('@playwright/test').Page) =>
+  expect(page.locator('[data-editor][data-ready]')).toHaveCount(1);
 const next = (page: import('@playwright/test').Page) => page.locator('[data-next]').click();
 
 test('мастер: несколько целей, динамика, шаги, черновик, обзор и отправка', async ({ page }, info) => {
@@ -10,7 +11,7 @@ test('мастер: несколько целей, динамика, шаги, �
   await page.goto('/app/tasks/new');
   await ready(page);
   await expect(page.locator('[data-step]:visible')).toHaveAttribute('data-step', 'biz');
-  await page.getByRole('radio', { name: /Офлайн-бизнес/ }).click();
+  await page.getByRole('radio', { name: /Офлайн-точка/ }).click();
   await expect(page).toHaveURL(/\/app\/tasks\/\d+$/, { timeout: 10_000 });
   const id = Number(page.url().split('/').pop());
   await next(page);
@@ -23,58 +24,58 @@ test('мастер: несколько целей, динамика, шаги, �
   await barter.getByRole('button', { name: /Бартер/ }).click();
   await expect(views.locator('[data-goal-terms]')).toBeVisible();
   await expect(clicks.locator('[data-goal-terms]')).toBeVisible();
-  await expect(page.getByLabel('Что получит автор по бартеру')).toBeVisible();
-  await views.getByRole('radio', { name: 'По ставке' }).click();
-  await page.getByLabel('Просмотров от').fill('100000');
-  await views.getByLabel('Лимит бюджета').fill('10000');
-  await expect(views.locator('[data-reward-calc]')).toContainText('100 ₽ / 1 000');
-  await expect(views.locator('[data-reward-calc]')).toContainText('10 000 просм. = 1 000 ₽');
-  await expect(views.locator('[data-reward-calc]')).not.toContainText('10 000 10 000');
-  await expect(views.locator('[data-reward-calc]')).toContainText('Вниз до 100 ₽');
-  await views.getByRole('radio', { name: 'За цель' }).click();
-  await expect(views.getByLabel('Оплата за результат')).toBeVisible();
-  await expect(views.locator('[data-reward-calc]')).toContainText('только при достижении цели');
-  await views.getByRole('radio', { name: 'По ставке' }).click();
-  await page.getByLabel('Переходов от').fill('120');
-  await clicks.getByLabel('Оплата за результат').fill('1500');
-  await clicks.getByLabel('Ссылка или промокод').fill('WIZARD2026');
-  await page.getByLabel('Что получит автор по бартеру').fill('Ужин на двоих');
-  await expect(page.locator('[data-total-budget]')).toHaveText('Бюджет: 11 500 ₽');
+  await expect(page.getByLabel('Что получит автор?')).toBeVisible();
+  await views.locator('[name="target.views"]').fill('100000');
+  await views.locator('[name="reward.views"]').fill('10000');
+  const quota = views.locator('[data-quota]');
+  await quota.click();
+  await views.locator('[name="quotaResult.views"]').fill('1000');
+  await views.locator('[name="quotaReward.views"]').fill('100');
+  await expect(views.locator('[data-reward-calc]')).toContainText('За 1 000');
+  await expect(views.locator('[data-reward-calc]')).toContainText('100 ₽');
+  await quota.click();
+  await expect(views.locator('[data-reward-calc]')).toContainText('при достижении цели');
+  await quota.click();
+  await clicks.locator('[name="target.clicks"]').fill('120');
+  await clicks.locator('[name="reward.clicks"]').fill('1500');
+  await clicks.locator('[name="link.clicks"]').fill('WIZARD2026');
+  await page.locator('[name="barter"]').fill('Ужин на двоих');
+  await expect(page.locator('[data-total-budget]')).toHaveText('Общий бюджет: 11 500 ₽');
   await next(page);
 
   await page.locator('[data-cats] [data-slug]').nth(0).click();
   await page.locator('[data-cats] [data-slug]').nth(1).click();
-  await page.getByLabel('География').fill('Казань');
+  await page.getByLabel('Город').fill('Казань');
   await page.getByRole('button', { name: 'Reels', exact: true }).click();
   await page.getByRole('button', { name: 'Shorts', exact: true }).click();
   await next(page);
 
-  await page.getByLabel('Возраст аудитории от').fill('18');
-  await page.getByLabel('До', { exact: true }).fill('35');
-  await page.getByLabel('Язык контента').fill('Русский');
-  await page.getByLabel('Подписчиков у автора от').fill('1000');
-  await page.getByLabel('Дней на ответ автора').fill('3');
+  await page.getByLabel('Возраст от').fill('18');
+  await page.getByLabel('Возраст до', { exact: true }).fill('35');
+  await expect(page.locator('[data-select="language"]')).toHaveAttribute('data-value', 'Русский');
+  await page.getByLabel('Подписчиков от').fill('1000');
+  await page.getByLabel('Ответ автору, дней').fill('3');
   await page.getByLabel('Требования к автору').fill('Пришлите два примера вертикальных роликов');
-  await page.getByRole('radio', { name: 'После моего одобрения' }).click();
+  await page.getByRole('radio', { name: 'После одобрения' }).click();
   await page.locator('[data-due]').getByRole('button', { name: 'Неделя' }).click();
   await next(page);
 
-  await page.getByLabel('Название задания').fill('Видео о новом меню кафе');
-  await page.getByLabel('Суть задания').fill('Показать интерьер и три новых блюда');
-  await page.getByLabel('Сценарий и обязательные кадры').fill('Сначала фасад, затем блюда крупным планом');
-  await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await page.getByLabel('Название').fill('Видео о новом меню кафе');
+  await page.getByLabel('Описание задания').fill('Показать интерьер и три новых блюда');
+  await page.getByLabel('Сценарий').fill('Сначала фасад, затем блюда крупным планом');
+  await page.locator('[data-save]').click();
   await expect(page.locator('[data-toast]')).toContainText('Черновик сохранён');
   await page.reload();
   await ready(page);
-  await expect(page.getByRole('radio', { name: /Офлайн-бизнес/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: /Офлайн-точка/ })).toHaveAttribute('aria-checked', 'true');
   await next(page);
   await expect(views.locator('[data-goal-check]')).toHaveAttribute('aria-pressed', 'true');
   await expect(clicks.locator('[data-goal-check]')).toHaveAttribute('aria-pressed', 'true');
   await expect(barter.locator('[data-goal-check]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByLabel('Просмотров от')).toHaveValue('100 000');
-  await expect(views.getByRole('radio', { name: 'По ставке' })).toHaveAttribute('aria-checked', 'true');
-  await expect(views.getByLabel('Лимит бюджета')).toHaveValue('10 000');
-  await expect(clicks.getByLabel('Оплата за результат')).toHaveValue('1 500');
+  await expect(page.getByLabel('Цель, просмотров')).toHaveValue('100 000');
+  await expect(views.locator('[data-quota]')).toHaveAttribute('aria-checked', 'true');
+  await expect(views.getByLabel('Бюджет')).toHaveValue('10 000');
+  await expect(clicks.getByLabel('Бюджет')).toHaveValue('1 500');
   await next(page);
   await next(page);
   await next(page);
@@ -85,23 +86,36 @@ test('мастер: несколько целей, динамика, шаги, �
   await expect(review).toContainText('Просмотры');
   await expect(review).toContainText('Переходы');
   await expect(review).toContainText('Бартер');
-  await expect(review).toContainText('до 10 000 ₽ за фактический результат');
-  await expect(review).toContainText('100 ₽ за 1 000');
+  await expect(review).toContainText('10 000 ₽');
+  await expect(review).toContainText('За 1 000');
   await expect(review).toContainText('1 500 ₽ при достижении цели');
   await expect(review).toContainText('11 500 ₽');
   const draft = await (await page.request.get(`/api/me/tasks/${id}`)).json();
   expect(draft.goals).toHaveLength(3);
-  expect(draft.goals[0]).toMatchObject({ goal: 'views', target: 100000, rewardKopecks: 1000000, paymentMode: 'proportional' });
-  expect(draft.goals[1]).toMatchObject({ goal: 'clicks', target: 120, rewardKopecks: 150000, paymentMode: 'fixed', link: 'WIZARD2026' });
+  expect(draft.goals[0]).toMatchObject({
+    goal: 'views',
+    target: 100000,
+    rewardKopecks: 1000000,
+    paymentMode: 'fixed',
+    quotaResult: 1000,
+    quotaRewardKopecks: 10000,
+  });
+  expect(draft.goals[1]).toMatchObject({
+    goal: 'clicks',
+    target: 120,
+    rewardKopecks: 150000,
+    paymentMode: 'fixed',
+    link: 'WIZARD2026',
+  });
   expect(draft.audience).toMatchObject({ ageFrom: 18, ageTo: 35, language: 'Русский' });
   expect(draft.minFollowers).toBe(1000);
   expect(draft.script).toContain('фасад');
-  await next(page);
+  await page.locator('[data-submit]').click();
   await page.waitForURL(`**/app/tasks/${id}?sent=1`);
   await expect(page.locator('[data-status-label]')).toHaveText('Опубликовано');
   await expect(page.locator('.terms')).toContainText('Ужин на двоих');
-  await expect(page.locator('.terms')).toContainText('до 10 000 ₽ за фактический результат');
-  await expect(page.locator('.terms')).toContainText('100 ₽ за 1 000');
+  await expect(page.locator('.terms')).toContainText('10 000 ₽');
+  await expect(page.locator('.terms')).toContainText('За 1 000');
   await expect(page.locator('.terms')).not.toContainText('автовыплат');
   await page.goto('/app/tasks');
   await expect(page.locator('.my-filt sup, .mysec-h sup')).toHaveCount(0);
@@ -112,16 +126,16 @@ test('мастер: тип бизнеса скрывает неподходящ�
   await login(page, uniq(info.project.name, 'wizard-dynamic'));
   await page.goto('/app/tasks/new');
   await ready(page);
-  await page.getByRole('radio', { name: /Онлайн-бизнес/ }).click();
+  await page.getByRole('radio', { name: /Онлайн-продажи/ }).click();
   await next(page);
   await expect(page.locator('[data-goal-item="guests"]')).toBeHidden();
   await page.locator('[data-goal-item="views"] [data-goal-check]').click();
-  await page.getByLabel('Просмотров от').fill('900');
+  await page.getByLabel('Цель, просмотров').fill('900');
   await page.locator('[data-prev]').click();
-  await page.getByRole('radio', { name: /Офлайн-бизнес/ }).click();
+  await page.getByRole('radio', { name: /Офлайн-точка/ }).click();
   await next(page);
   await expect(page.locator('[data-goal-item="guests"]')).toBeVisible();
-  await expect(page.getByLabel('Просмотров от')).toHaveValue('900');
+  await expect(page.getByLabel('Цель, просмотров')).toHaveValue('900');
 });
 
 test('мастер: нет горизонтального overflow на 320 px', async ({ page }, info) => {
@@ -130,7 +144,7 @@ test('мастер: нет горизонтального overflow на 320 px',
   await page.goto('/app/tasks/new');
   await ready(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.getByRole('radio', { name: /Офлайн-бизнес/ }).click();
+  await page.getByRole('radio', { name: /Офлайн-точка/ }).click();
   await next(page);
   await page.locator('[data-goal-item="views"] [data-goal-check]').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

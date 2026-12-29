@@ -1,0 +1,11 @@
+dealdo.site {
+	import site 28180 24321
+}
+api.dealdo.site {
+	redir /api/* https://dealdo.site{uri} 307
+	redir /healthz https://dealdo.site/healthz 307
+	respond 404
+}
+cdn.dealdo.site {
+	import files 24321
+}

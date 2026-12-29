@@ -1,4 +1,4 @@
-# Один образ для Render (бесплатный веб-сервис = один контейнер): nginx на $PORT → Astro (127.0.0.1:4321) и Go (127.0.0.1:8080).
+# Один образ для Render (бесплатный веб-сервис = один контейнер): nginx на $PORT → Next.js (127.0.0.1:4321) и Go (127.0.0.1:8080).
 # База — внешняя PostgreSQL по DATABASE_URL. Сборка из корня:
 #   docker build --platform linux/amd64 -f deploy/render/Dockerfile -t ohvat-render .
 # Локальный docker compose этот файл не трогает.
@@ -30,7 +30,10 @@ RUN cat /tmp/certs/*.crt >> /etc/ssl/certs/ca-certificates.crt 2>/dev/null || tr
 COPY --from=api /out/server /usr/local/bin/server
 COPY --from=site /app/package.json /app/site/package.json
 COPY --from=site /app/node_modules /app/site/node_modules
-COPY --from=site /app/dist /app/site/dist
+COPY --from=site /app/.next /app/site/.next
+COPY --from=site /app/public /app/site/public
+COPY --from=site /app/src/icons /app/site/src/icons
+COPY --from=site /app/next.config.mjs /app/site/
 COPY deploy/render/nginx.conf.template /etc/ohvat/nginx.conf.template
 COPY deploy/render/start.sh /usr/local/bin/start
 RUN chmod +x /usr/local/bin/start

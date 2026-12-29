@@ -1,7 +1,7 @@
 .env
 node_modules/
 dist/
-.astro/
+
 backend/certs/*
 frontend/certs/*
 !backend/certs/.gitkeep
@@ -9,3 +9,7 @@ frontend/certs/*
 frontend/test-results/
 frontend/playwright-report/
 *.out
+
+.next/
+next-env.d.ts
+*.tsbuildinfo

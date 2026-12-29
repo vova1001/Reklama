@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Install as root on the existing DEV VPS after CD. Never replaces the running application.
+set -euo pipefail
+umask 077
+[[ $EUID == 0 ]]
+src=$(cd "$(dirname "$0")" && pwd)
+git -C "$src" diff --quiet HEAD -- .
+code=$(git -C "$src" rev-parse 'HEAD^{tree}')
+cd /opt/reklama
+exec 9>release.lock
+flock -w 600 9
+read -r deployed _ < dev/current
+[[ $code == "$deployed" ]] || { echo 'Wait for CD DEV or update checkout'; exit 1; }
+routes=/opt/reklama/edge/routes
+dir=/opt/reklama/ops
+edge=(docker compose -p dealdo-edge -f /opt/reklama/edge/edge.yml)
+[[ -f $routes/Caddyfile && -f dev/deploy/storage.yml ]]
+[[ $(getent ahostsv4 admin.dev.dealdo.site | awk '{print $1}' | sort -u) == 68.164.180.64 ]]
+if [[ ! -e $dir/.env ]]; then
+  if ss -H -ltn 'sport = :13000' | grep .; then echo 'Port in use'; exit 1; fi
+fi
+(( $(awk '/MemAvailable/ {print $2}' /proc/meminfo) > 2500000 ))
+(( $(df -B1 --output=avail "$(docker info --format '{{.DockerRootDir}}')" | tail -1) > 10737418240 ))
+install -d -m 700 "$dir"
+cd "$dir"
+# Only tracked files, excluding any local credentials or generated data.
+git -C "$src/../.." archive HEAD:deploy/ops | tar -x --no-same-owner --no-same-permissions
+chmod 755 provisioning provisioning/* dashboards
+chmod 644 *.yml config.alloy provisioning/*/*.yml dashboards/*.json
+bash configure.sh
+docker compose config -q
+docker compose pull
+docker compose up -d
+bash check.sh
+install -m 644 dealdo-sample.service dealdo-sample.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now dealdo-sample.timer
+systemctl start dealdo-sample.service
+test -s data/metrics/sample.prom
+if ! grep -Fxq 'admin.dev.dealdo.site {' "$routes/Caddyfile"; then
+  cp "$routes/Caddyfile" Caddyfile.before
+  bash portal.sh Caddyfile.before "$routes/next.Caddyfile"
+  "${edge[@]}" run --rm --no-deps edge caddy validate --config /etc/caddy/next.Caddyfile --adapter caddyfile
+  mv "$routes/next.Caddyfile" "$routes/Caddyfile"
+  if ! "${edge[@]}" restart edge ||
+     ! curl -fsS --retry 12 --retry-all-errors --retry-delay 2 --max-time 10 https://dev.dealdo.site/healthz >/dev/null ||
+     ! curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 https://admin.dev.dealdo.site/login >/dev/null; then
+    cp Caddyfile.before "$routes/Caddyfile"
+    "${edge[@]}" restart edge
+    echo 'Previous routes restored'
+    exit 1
+  fi
+fi
+curl -fsS --max-time 12 https://admin.dev.dealdo.site/api/health | grep -q '"ok"'
+[[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://admin.dev.dealdo.site/api/user) == 401 ]]
+echo 'OK https://admin.dev.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'

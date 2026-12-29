@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 
 // Вход по почте: код берётся из журнала бэкенда (режим разработки, MAIL_PROVIDER=log) — сайт поднят через docker compose.
-const repo = new URL('../../../', import.meta.url).pathname;
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 
 function codeFor(email: string): string {
   const logs = execSync('docker compose logs backend --no-log-prefix --since 10m', { cwd: repo, encoding: 'utf8', maxBuffer: 32 << 20 });
@@ -113,10 +114,10 @@ test('вход по почте → сразу приложение → выхо�
   await expect(page).toHaveURL(/\/app$/);
   await page.goto('/account');
   await expect(page).toHaveURL(/\/app$/);
-  // на главной вместо «Войти» — аватар со ссылкой в приложение
+  // на главной вместо «Войти» — кнопка со ссылкой в приложение
   await page.goto('/');
   await expect(page.locator('[data-me]')).toHaveAttribute('href', '/app');
-  await expect(page.locator('.bar .login')).toHaveCount(0);
+  await expect(page.locator('[data-login]')).toHaveCount(0);
 
   // cookie сессии — httpOnly, SameSite=Lax
   const sess = (await page.context().cookies()).find((c) => c.name === 'ohvat_session');
@@ -127,7 +128,7 @@ test('вход по почте → сразу приложение → выхо�
   await page.locator('[data-menu-btn]:visible').first().click();
   await page.getByRole('menuitem', { name: 'Выйти' }).click();
   await page.waitForURL((u) => u.pathname === '/');
-  await expect(page.locator('.bar .login')).toHaveCount(1);
+  await expect(page.locator('[data-login]')).toHaveCount(1);
   await page.goto('/app');
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);

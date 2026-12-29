@@ -12,7 +12,7 @@ const APP = '/app';
 
 // ===== вход: способы, почта, код, Telegram =====
 // Согласие — одна строка под кнопками («Продолжая, вы принимаете…»): нажатие способа входа и есть согласие.
-function initLogin(root: HTMLElement) {
+export function initLogin(root: HTMLElement) {
   const panes = $$('[data-pane]', root);
   const start = $('[data-pane="start"]', root);
   if (!start) return;
@@ -369,11 +369,4 @@ function initLogin(root: HTMLElement) {
     clearErrs(ep);
     show('email', email);
   });
-}
-
-const root = $('[data-auth]');
-if (root) {
-  initLogin(root);
-  // сообщение об ошибке из адреса (?error=…) убираем из адресной строки, чтобы не всплывало при обновлении
-  if (new URLSearchParams(location.search).has('error')) history.replaceState(null, '', location.pathname);
 }

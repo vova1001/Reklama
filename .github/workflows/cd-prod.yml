@@ -1,0 +1,29 @@
+name: CD PROD
+on:
+  push:
+    branches: [main]
+permissions: { contents: read, packages: read }
+concurrency:
+  group: release-prod
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_ENABLED == 'true' && vars.PROD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Deliver tested tree to production
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USERNAME: ${{ vars.DEPLOY_USER }}
+          HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash deploy/send-release.sh main

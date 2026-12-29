@@ -1,0 +1,4 @@
+dealdo.site, api.dealdo.site, cdn.dealdo.site {
+	header Retry-After 3600
+	respond "DealDo - not released yet" 503
+}
