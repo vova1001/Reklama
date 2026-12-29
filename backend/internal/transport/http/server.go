@@ -135,8 +135,15 @@ type Services struct {
 	Dashboard  DashboardService
 }
 
+// Reporter receives only fixed categories, router templates and server-created references.
+type Reporter interface {
+	Backend(id, method, route string, status int, panicCaught bool)
+	Browser(id, kind string, line, column int)
+}
+
 // Options — настройки транспорта (из config).
 type Options struct {
+	Reporter      Reporter
 	Origin        string // схема+хост сайта из PUBLIC_URL — для проверки Origin
 	SecureCookies bool   // PUBLIC_URL на https
 	// Лимиты (токен-бакеты); nil — без лимита. APILimiter — весь /api по адресу; AuthLimiter — вход по адресу
@@ -203,16 +210,9 @@ func New(svc Services, opt Options) *Server {
 // Routes — все маршруты API.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(requestID, s.metrics.logRequests(r), recoverer)
+	r.Use(requestID, s.metrics.logRequests(r, s.opt.Reporter))
 	r.Get("/healthz", s.getHealth)
-	// Anonymous counter only. Never accept stack traces or user data.
-	r.With(limit(s.opt.APILimiter, byIP("browser-error:"))).Post("/api/telemetry/js-error", func(w http.ResponseWriter, r *http.Request) {
-		if s.opt.Origin == "" || r.Header.Get("Origin") != s.opt.Origin || r.ContentLength != 0 {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	r.With(limit(s.opt.APILimiter, byIP("browser-error:"))).Post("/api/telemetry/js-error", s.browserError)
 	r.With(limit(s.opt.APILimiter, byIP("media:"))).Get("/media/{id}/{file}", s.getMedia)
 	if s.opt.TelegramWebhook != nil {
 		r.Post("/api/telegram/webhook", s.opt.TelegramWebhook.ServeHTTP)

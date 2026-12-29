@@ -23,12 +23,13 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 30
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: "1.25", cache-dependency-path: backend/go.sum }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with: { go-version: "1.27", check-latest: true, cache-dependency-path: backend/go.sum }
       - run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9
         with: { working-directory: backend, version: latest }
       - run: go test -race -count=1 -p 1 -coverpkg=./internal/service,./internal/repository,./internal/transport/...,./internal/gateway/telegram,./internal/gateway/platforms/...,./internal/secretbox,./internal/gateway/imaging,./internal/gateway/storage,./internal/ratelimit -coverprofile=c.out ./... && go tool cover -func=c.out | tail -1
         env: { TEST_DATABASE_URL: "postgres://test:test@localhost:5432/test?sslmode=disable", TEST_REDIS_URL: "redis://localhost:6379/0" }
@@ -37,8 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run check
@@ -50,14 +52,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: [frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
       - run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d --wait
       - name: Verify the API metrics from inside the backend container
         run: |
           docker compose exec -T backend wget -qO- http://127.0.0.1:8080/api/auth/config >/dev/null
           docker compose exec -T backend wget -qO- http://127.0.0.1:9091/metrics |
             PYTHONPATH=deploy/ops python3 -c 'import json,sys; from live import render_http; metrics=render_http(json.load(sys.stdin), "dev"); assert any("/api/auth/config" in line for line in metrics)'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: frontend
@@ -73,10 +76,10 @@ jobs:
   route:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
-      - uses: actions/setup-go@v5
-        with: { go-version-file: backend/go.mod, cache-dependency-path: backend/go.sum }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with: { go-version: "1.27", cache-dependency-path: backend/go.sum }
       - name: Validate isolated VPS stacks
         run: |
           for f in deploy/*.sh; do bash -n "$f"; done
@@ -102,6 +105,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
       - run: bash deploy/ops/ci.sh
+      - name: Report Grafana DNS readiness before VPS setup
+        run: |
+          ips=$(getent ahostsv4 grafana.dealdo.site | awk '{print $1}' | sort -u) || ips=""
+          if [[ $ips == 68.164.180.64 ]]; then
+            echo "Grafana DNS ready for Servury"
+          else
+            echo "::warning::Verify the A record for grafana.dealdo.site before running the VPS installer"
+          fi
+
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - run: bash deploy/ops/backup/ci.sh
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with: { go-version: "1.27", check-latest: true, cache-dependency-path: backend/go.sum }
+      - working-directory: backend
+        run: |
+          go mod tidy -diff
+          go mod download
+          go mod verify
+          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -show verbose ./...

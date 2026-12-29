@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"ohvat/backend/internal/logx"
 )
 
 // Границы в секундах. Счётчики накопительные за время работы процесса.
@@ -76,12 +79,12 @@ func requestRoute(mux *chi.Mux, r *http.Request, status int) routeKey {
 	return routeKey{method, strings.TrimSuffix(route, "/")}
 }
 
-func (m *requestMetrics) logRequests(mux *chi.Mux) func(http.Handler) http.Handler {
+func (m *requestMetrics) logRequests(mux *chi.Mux, reporter Reporter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(ww, r)
+			panicCaught := serveSafely(ww, r, next)
 			if r.URL.Path == "/healthz" {
 				return
 			}
@@ -92,6 +95,9 @@ func (m *requestMetrics) logRequests(mux *chi.Mux) func(http.Handler) http.Handl
 			}
 			key := requestRoute(mux, r, status)
 			m.record(key, status, elapsed.Seconds())
+			if reporter != nil && (status >= 500 || panicCaught) {
+				reporter.Backend(logx.SupportID(r.Context()), key.method, key.route, status, panicCaught)
+			}
 			slog.InfoContext(r.Context(), "http", "method", key.method, "route", key.route, "status", status, "ms", elapsed.Milliseconds())
 		})
 	}
@@ -131,4 +137,31 @@ func (s *Server) MetricsHandler() http.Handler {
 		_ = json.NewEncoder(w).Encode(s.metrics.snapshot())
 	})
 	return mux
+}
+
+// No request body or free text. Empty headers support earlier clients.
+var browserReport = regexp.MustCompile("^(Error|TypeError|RangeError|SyntaxError|ReferenceError|URIError|UnhandledRejection):([0-9]{1,6}):([0-9]{1,8})$")
+
+func (s *Server) browserError(w http.ResponseWriter, r *http.Request) {
+	if s.opt.Origin == "" || r.Header.Get("Origin") != s.opt.Origin || r.ContentLength != 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if values := r.Header.Values("X-DealDo-Error"); len(values) > 0 {
+		if len(values) != 1 || len(values[0]) > 40 {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		parts := browserReport.FindStringSubmatch(values[0])
+		if parts == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if s.opt.Reporter != nil {
+			line, _ := strconv.Atoi(parts[2])
+			column, _ := strconv.Atoi(parts[3])
+			s.opt.Reporter.Browser(logx.SupportID(r.Context()), parts[1], line, column)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

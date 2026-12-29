@@ -57,3 +57,10 @@ groups:
       - alert: LogWindowFull
         expr: dealdo_log_window_full > 0
         for: 1m
+      - alert: BackupJobFailed
+        expr: dealdo_backup_failed == 1
+        for: 1m
+      - alert: SentryDeliveryFailed
+        expr: max_over_time(dealdo_sentry_failures[5m]) > 0
+      - alert: NotificationDeliveryFailed
+        expr: increase(alertmanager_notifications_failed_total[10m]) > 0

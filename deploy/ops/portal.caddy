@@ -1,5 +1,9 @@
 grafana.dealdo.site {
 	header X-Robots-Tag "noindex, nofollow, noarchive"
 	header X-Content-Type-Options nosniff
+	header Referrer-Policy no-referrer
+	header X-Frame-Options DENY
+	@internal path /metrics /metrics/* /debug /debug/*
+	respond @internal 404
 	reverse_proxy 127.0.0.1:13000
 }

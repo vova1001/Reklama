@@ -88,6 +88,15 @@ def sample(env):
     metric("disk_percent", 100 * disk.used / disk.total)
     backup = DATA / ("backup-ok" if env == "dev" else "prod-backup-ok")
     metric("backup_seconds", backup.stat().st_mtime if backup.exists() else 0)
+    metric("integration_configured", int((ROOT / env / ".sentry-dsn").is_file()), "Sentry")
+    metric("integration_configured", int((DATA.parent / "alerts/token").is_file()), "Telegram")
+    try:
+        active = run("systemctl", "show", f"dealdo-backup@{env}.timer", "-p", "ActiveState", "--value")
+        failed = run("systemctl", "show", f"dealdo-backup@{env}.service", "-p", "ActiveState", "--value")
+    except (OSError, subprocess.SubprocessError):
+        active = failed = "unknown"
+    metric("integration_configured", int(active == "active"), "restic")
+    metric("backup_failed", int(failed == "failed"))
     metric("sample_seconds", now)
     return values
 

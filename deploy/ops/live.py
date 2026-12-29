@@ -77,6 +77,8 @@ def event(line, service):
         return None
     item = dict(service=service)
     if service == "backend":
+        if row.get("msg") == "Sentry delivery failed":
+            return dict(service="sentry", event="delivery_failed")
         ref = row.get("support_id")
         if isinstance(ref, str) and re.fullmatch("[a-f0-9]{32}", ref):
             item["support_id"] = ref
@@ -151,6 +153,7 @@ def live(env):
     for service in ("backend", "frontend", "edge"):
         if service in names:
             check(service + "-logs", lambda: read_events(service, names[service], since, now, events, metric))
+    metric("sentry_failures", sum(e.get("service") == "sentry" for e in events))
     metric("observed_5xx", sum(e.get("status", 0) >= 500 for e in events))
     metric("live_seconds", now)
     log = DATA / f"events/{env}.log"

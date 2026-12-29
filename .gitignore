@@ -13,3 +13,10 @@ frontend/playwright-report/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# Runtime only, kept outside the git checkout on the VPS
+.sentry-dsn
+deploy/ops/telegram.token
+deploy/ops/telegram.chat
+deploy/ops/alerts/
+deploy/ops/data/

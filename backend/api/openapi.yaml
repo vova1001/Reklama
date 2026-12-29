@@ -43,9 +43,18 @@ paths:
     post:
       summary: Ошибка JavaScript на странице (без тела, только с Origin сайта)
       operationId: reportBrowserError
+      parameters:
+        - name: X-DealDo-Error
+          in: header
+          required: false
+          description: Только тип и координаты в сборке. Без URL, текста ошибки или стека.
+          schema:
+            type: string
+            maxLength: 40
+            pattern: '^(Error|TypeError|RangeError|SyntaxError|ReferenceError|URIError|UnhandledRejection):[0-9]{1,6}:[0-9]{1,8}$'
       responses:
         "204": {description: Принято}
-        "400": {description: Неверный Origin или непустое тело}
+        "400": {description: Неверный Origin или формат сигнала либо непустое тело}
         "429": {description: Слишком много запросов}
   /healthz:
     get:
