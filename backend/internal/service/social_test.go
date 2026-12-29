@@ -340,7 +340,11 @@ func TestSocialRefresher(t *testing.T) {
 	// выключенная площадка — повтор позже, цифры не трогаем
 	off, _ := e.repo.SaveAccount(context.Background(), domain.SocialAccount{UserID: creator.ID, Platform: domain.PlatformVK, ExternalID: "id1",
 		Kind: domain.SocialProfile, Status: domain.SocialVerified, Method: domain.MethodOAuth, NextRefreshAt: ptrTime(e.clock.Now())}, e.clock.Now())
-	e.clock.add(25 * time.Hour)
+	// Планировщик добавляет случайный сдвиг до двух часов.
+	if a.NextRefreshAt == nil {
+		t.Fatal("обновление не назначено")
+	}
+	e.clock.add(a.NextRefreshAt.Sub(e.clock.Now()) + time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { e.svc.RunRefresher(ctx, time.Hour); close(done) }()

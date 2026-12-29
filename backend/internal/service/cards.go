@@ -101,7 +101,7 @@ func (s *Cards) Save(ctx context.Context, u domain.User, in CardInput) (domain.C
 	switch {
 	case err == nil:
 		revision = cur.Status == domain.StatusPublished
-		if !cur.Status.Editable() && !(revision && domain.RevisionEditable(cur.RevisionStatus)) {
+		if !cur.Status.Editable() && (!revision || !domain.RevisionEditable(cur.RevisionStatus)) {
 			return domain.CreatorCard{}, ErrWrongStatus
 		}
 	case !errors.Is(err, domain.ErrNotFound):
