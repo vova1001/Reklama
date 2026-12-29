@@ -20,7 +20,7 @@ import (
 const dsnFile = "/run/secrets/dealdo-sentry-dsn"
 
 var (
-	dsnPattern = regexp.MustCompile("^https://([a-f0-9]{32})@(o[0-9]{1,24}\\.ingest(\\.[a-z]{2})?\\.sentry\\.io)/([0-9]{1,24})$")
+	dsnPattern = regexp.MustCompile(`^https://([a-f0-9]{32})@(o[0-9]{1,24}\.ingest(\.[a-z]{2})?\.sentry\.io)/([0-9]{1,24})$`)
 	supportID  = regexp.MustCompile("^[0-9a-f]{32}$")
 )
 
@@ -66,7 +66,7 @@ func Open(ctx context.Context, origin string, log *slog.Logger) *Client {
 		}
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, 257))
 	client := newClient(string(data), origin)
 	if err != nil || len(data) > 256 || client == nil {
@@ -161,7 +161,7 @@ func (c *Client) send(ctx context.Context, e incident) (int, time.Duration) {
 	if err != nil {
 		return 0, time.Minute
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var backoff time.Duration
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		backoff = time.Minute
