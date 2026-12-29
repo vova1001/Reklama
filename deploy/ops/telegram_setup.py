@@ -1,5 +1,6 @@
 """Interactive setup for a dedicated private Telegram forum. Never print tokens."""
-from getpass import getpass
+from getpass import getpass, GetPassWarning
+import warnings
 import json
 import os
 from pathlib import Path
@@ -46,7 +47,9 @@ def provision(token, chat, bot, state, path):
 
 
 def setup(dest):
-    token = getpass("Токен нового бота оповещений от @BotFather (скрыт): ").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        token = getpass("Токен нового бота оповещений от @BotFather (скрыт): ").strip()
     if not token_ok(token):
         raise SystemExit("Проверь формат токена")
     me = api(token, "getMe")
@@ -91,7 +94,7 @@ if __name__ == "__main__":
     os.umask(0o077)
     try:
         setup(Path(sys.argv[1]))
-    except (RuntimeError, ValueError, OSError, TypeError, KeyError, EOFError) as err:
+    except (RuntimeError, ValueError, OSError, TypeError, KeyError, EOFError, GetPassWarning) as err:
         if isinstance(err, RuntimeError):
             print(str(err))
         raise SystemExit("Настройка остановлена. Проверь подключение и права бота. Созданные темы сохранены.") from None

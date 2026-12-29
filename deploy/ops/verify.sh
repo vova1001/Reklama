@@ -34,5 +34,11 @@ if [[ -s telegram.topics ]]; then
   done
 fi
 echo 'DEV admin (role + 2FA): https://dev.dealdo.site/admin'
+docker exec reklama-dev-backend-1 sh -c '
+case "$MAIL_PROVIDER" in
+  log) echo "DEV mail: log only, no email sent" ;;
+  smtp|resend) echo "DEV mail provider configured, delivery not tested" ;;
+  *) echo "DEV mail: check provider configuration" ;;
+esac'
 docker exec reklama-dev-backend-1 sh -c 'if [ -n "$ADMIN_EMAILS" ]; then echo "ADMIN_EMAILS: set"; else echo "ADMIN_EMAILS: unset"; fi'
 docker exec reklama-dev-db-1 psql -XAtw -U ohvat -d ohvat -c "SELECT 'DEV admin accounts: ' || count(*) FROM users WHERE staff_role='admin' AND blocked_at IS NULL;"

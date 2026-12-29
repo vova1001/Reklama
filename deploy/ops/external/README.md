@@ -28,8 +28,8 @@ GitHub Actions действует на ветке по умолчанию. За�
 
 ## GitHub Actions и Telegram
 
-DealDo availability запускает проверку DEV каждые 10 минут. Задайте
-`UPTIME_GRAFANA=true` после установки панели. У Grafana отдельное задание
+DealDo availability запускает проверку DEV каждые 10 минут. Проверка
+Grafana включена по умолчанию. Отключение через `UPTIME_GRAFANA=false`. У Grafana отдельное задание
 и своя история сбоев. Доступность PROD проверяется только при
 `PROD_ENABLED=true`. Этот флаг также разрешает выкладку из main.
 Не включайте его ради проверки или оповещений.
