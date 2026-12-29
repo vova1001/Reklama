@@ -99,5 +99,5 @@ var (
 	ErrSocialNoChannel   = errors.New("на площадке нет канала или профиль не подходит")
 	ErrSocialUnavailable = errors.New("площадка временно недоступна")
 	ErrSocialTooMany     = errors.New("слишком много аккаунтов")
-	ErrTelegramTaken     = errors.New("Telegram привязан к другому аккаунту")
+	ErrTelegramTaken     = errors.New("аккаунт Telegram привязан к другому аккаунту")
 )
