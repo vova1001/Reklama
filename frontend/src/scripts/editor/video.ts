@@ -148,14 +148,14 @@ export class VideoList {
     xhr.onerror = () => fail('Нет связи — попробуйте ещё раз');
     xhr.ontimeout = () => fail('Слишком долго — попробуйте файл поменьше');
     xhr.onload = async () => {
-      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'));
-      if (failure) return fail(failure);
-      let body: { id?: string; src?: string; error?: { message: string } } = {};
+      let body: { id?: string; src?: string; error?: { message: string; code?: string } } = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
         /* не JSON — общая ошибка ниже */
       }
+      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'), body?.error?.code);
+      if (failure) return fail(failure);
       if (xhr.status === 401) return location.assign('/login');
       if (xhr.status !== 201 || !body.id) return fail(body.error?.message ?? 'Не загрузилось');
       state.textContent = 'Готовим заставку…';

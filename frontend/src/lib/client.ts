@@ -7,10 +7,20 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const NET_ERROR: ApiError = { code: 'network', message: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.' };
 
+const serviceErrors = new Map([
+  ['provider_disabled', 'Этот способ входа сейчас недоступен. Выберите другой.'],
+  ['mail_unavailable', 'Не получилось отправить письмо. Попробуйте через минуту или войдите другим способом.'],
+  ['social_disabled', 'Подключение этой площадки появится скоро.'],
+  ['social_unavailable', 'Площадка не ответила. Попробуйте через минуту.'],
+  ['busy', 'Много загрузок. Попробуйте через минуту.'],
+  ['cancelled', 'Запрос отменён.'],
+]);
+
 /** Для 5xx показываем только безопасное сообщение и код из ответа DealDo. */
-export function serverFailure(status: number, id: string | null): string | undefined {
+export function serverFailure(status: number, id: string | null, code?: string): string | undefined {
   if (status < 500 || status > 599) return;
-  const message = 'Ошибка сервера. Попробуйте позже.';
+  const known = status === 503 && code ? serviceErrors.get(code) : undefined;
+  const message = known ?? 'Ошибка сервера. Попробуйте позже.';
   return id && /^[0-9a-f]{32}$/.test(id) ? `${message} Код обращения: ${id}` : message;
 }
 
@@ -53,9 +63,10 @@ export async function api<T>(method: Method, path: string, body?: unknown, retri
     if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
     const json = await res.json().catch(() => null);
     if (res.ok) return { ok: true, status: res.status, data: json as T };
-    const failure = serverFailure(res.status, res.headers.get('X-Support-ID'));
+    const code = res.status === 503 && serviceErrors.has(json?.error?.code) ? json.error.code : 'internal';
+    const failure = serverFailure(res.status, res.headers.get('X-Support-ID'), code);
     const error: ApiError = failure
-      ? { code: 'internal', message: failure }
+      ? { code, message: failure }
       : json?.error ?? { code: 'internal', message: 'Что-то пошло не так. Попробуйте позже.' };
     const ra = Number(res.headers.get('Retry-After'));
     if (ra > 0 && !error.retryAfter) error.retryAfter = ra;

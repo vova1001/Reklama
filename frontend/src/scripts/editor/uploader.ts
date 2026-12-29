@@ -195,14 +195,14 @@ export class Uploader {
       toast(msg);
     };
     xhr.onload = () => {
-      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'));
-      if (failure) return serverError(failure);
-      let body: { id?: string; thumb?: string; src?: string; large?: string; error?: { message: string } } = {};
+      let body: { id?: string; thumb?: string; src?: string; large?: string; error?: { message: string; code?: string } } = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
         /* не JSON — общая ошибка ниже */
       }
+      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'), body?.error?.code);
+      if (failure) return serverError(failure);
       if (xhr.status === 401) return location.assign('/login');
       if (xhr.status !== 201 || !body.id) return fail(body.error?.message ?? 'Не загрузилось');
       finish();

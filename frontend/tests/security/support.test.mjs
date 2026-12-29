@@ -23,3 +23,14 @@ test('missing or malformed support codes never render and 4xx are unaffected', (
     assert.equal(serverFailure(502, bad), 'Ошибка сервера. Попробуйте позже.');
   }
 });
+
+test('known 503 codes keep actionable advice without reflecting response text', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    error: { code: 'busy', message: 'raw server details' },
+  }, { status: 503, headers: { 'X-Support-ID': id } }));
+  const result = await api('GET', '/api/me');
+  assert.equal(result.error.code, 'busy');
+  assert.match(result.error.message, /Много загрузок/);
+  assert.ok(result.error.message.endsWith(id));
+  assert.doesNotMatch(result.error.message, /raw server/);
+});

@@ -48,6 +48,20 @@ path = Path("data/metrics/live.prom")
 assert 'dealdo_live_seconds{env="dev"}' in path.read_text()
 path.write_text("\n".join([*HEADERS, *render_http([ROW], "dev")]) + "\n")
 PY
+support_query=$(python3 - <<'PY'
+import json
+from urllib.parse import quote
+from test_live import ROW
+from live import event
+ref = "a"*32
+data = dict(msg="http", route=ROW["route"], method="GET", status=503, ms=50, support_id=ref)
+with open("data/events/dev.log", "a") as out:
+    print(json.dumps(event(json.dumps(data), "backend")), file=out)
+panels = json.load(open("dashboards/api.json"))["panels"]
+expr = next(p["targets"][0]["expr"] for p in panels if p["type"]=="logs")
+print(quote(expr.replace("$support",ref).replace("$env","dev").replace("$route",".*").replace("$method",".*"),safe=""))
+PY
+)
 grep -Fxq 'dealdo_enabled{env="prod"} 0' data/metrics/sample.prom
 grep -Eq '^dealdo_sample_seconds\{env="dev"\} [1-9]' data/metrics/sample.prom
 for i in {1..15}; do
@@ -56,7 +70,8 @@ for i in {1..15}; do
      docker compose exec -T prometheus promtool query instant http://localhost:9090 'dealdo_http_requests_total{env="dev",status="503"}' | grep -q '=> 1 ' &&
      docker compose exec -T prometheus promtool query instant http://localhost:9090 'dealdo_http_duration_seconds_count{env="dev"}' | grep -q '=> 10 '; then
     docker compose exec -T prometheus wget -qO- "http://loki:3100/loki/api/v1/query_range?query=%7Bjob%3D%22dealdo%22%7D" | grep -q collector || { sleep 4; continue; }
-    echo "All five targets ready"
+    docker compose exec -T prometheus wget -qO- "http://loki:3100/loki/api/v1/query_range?query=$support_query" | grep support_id >/dev/null || { sleep 4; continue; }
+    echo "All five targets ready, HTTP histogram and support ID verified"
     exit 0
   fi
   sleep 5
