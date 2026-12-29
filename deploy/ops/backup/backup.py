@@ -8,9 +8,11 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,7 @@ DATA = ROOT / "ops/data"
 CONFIG = DATA / "backup-config"
 BASE_ENV = dict(PATH="/usr/bin:/bin", HOME="/nonexistent", GOMAXPROCS="2")
 RESERVE = 10 * 1024**3
+REPACK = 512 * 1024**2
 
 
 def require(condition, message):
@@ -81,6 +84,106 @@ def configure(env, path):
         run("restic", "--no-cache", "init", env=remote)
     run("restic", "--no-cache", "snapshots", env=remote, stdout=subprocess.DEVNULL)
     write_private(path, json.dumps(config))
+
+
+def private_dir(path):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and path.resolve(strict=True) == path
+            and info.st_uid == os.geteuid() and not info.st_mode & 0o077,
+            "Expected a private backup directory")
+
+
+def local_path(env):
+    require(env in ("dev", "prod"), "Unexpected environment")
+    return DATA / "backup-local" / env
+
+
+def check_tree(path):
+    # Even inside the fixed path, never follow a link when pruning.
+    device = path.stat().st_dev
+    for entry in path.iterdir():
+        info = entry.lstat()
+        require(info.st_uid == os.geteuid() and info.st_dev == device, "Unexpected repository owner or device")
+        if stat.S_ISDIR(info.st_mode):
+            check_tree(entry)
+        else:
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Unsafe local repository entry")
+
+
+def local_repository(env, config, *, create=False):
+    # No configurable destination, auto-adoption, or reinitialization of lost repositories.
+    path = local_path(env)
+    if create:
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+    private_dir(path.parent)
+    if create:
+        require(not os.path.lexists(path), "Refusing to adopt an existing backup directory")
+        path.mkdir(mode=0o700)
+    private_dir(path)
+    require(config["env"] == env and re.fullmatch("[a-f0-9]{64}", config["password"]),
+            "Invalid local backup settings")
+    remote = dict(BASE_ENV, RESTIC_REPOSITORY=str(path), RESTIC_PASSWORD=config["password"], TZ="UTC")
+    if create:
+        run("restic", "--no-cache", "init", env=remote)
+    check_tree(path)
+    ident = json.loads(run("restic", "--no-cache", "cat", "config", env=remote))["id"]
+    require(re.fullmatch("[a-f0-9]{64}", ident), "Invalid repository ID")
+    if create:
+        config["repository_id"] = ident
+    require(config["repository_id"] == ident, "Local repository changed")
+    return remote
+
+
+def open_repository(env, path, backend=None):
+    require(backend in (None, "s3", "local"), "Unknown backup destination")
+    if not os.path.lexists(path) and backend:
+        if backend == "local":
+            config = dict(backend="local", env=env, password=secrets.token_hex(32))
+            remote = local_repository(env, config, create=True)
+            write_private(path, json.dumps(config))
+            return remote
+        configure(env, path)
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid()
+            and not info.st_mode & 0o077, "Unsafe credential file")
+    config = json.loads(path.read_text())
+    kind = config.get("backend", "s3")  # existing external configuration
+    require(backend is None or kind == backend, "Refusing to change an existing backup destination")
+    if kind == "local":
+        return local_repository(env, config)
+    require(kind == "s3", "Unknown backup destination")
+    return repository(env, config)
+
+
+def is_local(env, remote):
+    return remote.get("RESTIC_REPOSITORY") == str(local_path(env))
+
+
+def snapshot_tag(env, remote):
+    return f"dealdo-local-{env}" if is_local(env, remote) else f"dealdo-{env}"
+
+
+def local_snapshots(env, remote):
+    require(is_local(env, remote), "Local repository required")
+    rows = json.loads(run("restic", "--no-cache", "--json", "snapshots", env=remote))
+    if rows is None and not any((local_path(env) / "snapshots").iterdir()):
+        return []
+    require(isinstance(rows, list) and all(row.get("tags") == [snapshot_tag(env, remote)]
+            and re.fullmatch("[a-f0-9]{64}", row["id"]) for row in rows), "Unexpected local snapshots")
+    return rows
+
+
+def rotate_local(env, remote, snapshot):
+    rows = local_snapshots(env, remote)
+    require(sum(row["id"].startswith(snapshot) for row in rows) == 1, "Verified snapshot not found")
+    require(shutil.disk_usage(local_path(env)).free > RESERVE + REPACK, "Insufficient local pruning space")
+    # Each staging path is temporary. Group by tag so a new path cannot defeat retention.
+    run("restic", "--no-cache", "forget", "--tag", snapshot_tag(env, remote), "--group-by", "tags",
+        "--keep-daily", "7", env=remote, stdout=subprocess.DEVNULL)
+    run("restic", "--no-cache", "prune", "--max-repack-size", str(REPACK), env=remote, stdout=subprocess.DEVNULL)
+    run("restic", "--no-cache", "check", env=remote, stdout=subprocess.DEVNULL)
+    require(any(row["id"].startswith(snapshot) for row in local_snapshots(env, remote)),
+            "Verified snapshot missing after retention")
 
 
 def sql(container, query):
@@ -159,8 +262,12 @@ def copy_objects(env, config, container, manifest, stage):
 
 
 def upload(env, remote, stage):
-    print("Uploading encrypted snapshot", flush=True)
-    result = run("restic", "--no-cache", "--json", "backup", "--tag", f"dealdo-{env}", ".",
+    if is_local(env, remote):
+        size = sum(path.stat().st_size for path in stage.rglob("*") if path.is_file())
+        require(shutil.disk_usage(local_path(env)).free > RESERVE + REPACK + 2 * size,
+                "Insufficient local backup and readback space")
+    print("Writing encrypted snapshot", flush=True)
+    result = run("restic", "--no-cache", "--json", "backup", "--tag", snapshot_tag(env, remote), ".",
                  cwd=stage, env=remote)
     snapshot = json.loads(result.splitlines()[-1])["snapshot_id"]
     require(re.fullmatch(r"[0-9a-f]{8,64}", snapshot), "Missing snapshot ID")
@@ -176,9 +283,26 @@ def upload(env, remote, stage):
     return snapshot
 
 
+def check_resources(db_size, media_size, docker_dir, local=None):
+    require(db_size > 0 and media_size >= 0, "Invalid source size")
+    mounts = [DATA, docker_dir]
+    required = RESERVE + 4 * db_size + 2 * media_size
+    if local:
+        # Also budget for a complete new local archive, even without deduplication.
+        mounts.append(local)
+        required += db_size + media_size + REPACK
+        available = re.search(r"(?m)^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text())
+        require(available and int(available[1]) > 2500000, "Insufficient available memory")
+    for mount in mounts:
+        require(shutil.disk_usage(mount).free > required, "Insufficient staging/restore space")
+
+
 def backup(env, remote, prefix="reklama"):
     app = ROOT / env
     db = f"{prefix}-{env}-db-1"
+    local = local_path(env) if is_local(env, remote) else None
+    if local:
+        local_snapshots(env, remote)
     with tempfile.TemporaryDirectory(dir=DATA, prefix="backup-") as work:
         stage = Path(work) / "snapshot"
         stage.mkdir()
@@ -200,9 +324,7 @@ def backup(env, remote, prefix="reklama"):
             db_size, media_size = map(int, sql(db, "SELECT pg_database_size(current_database()),"
                 "coalesce(sum(bytes),0) FROM media").split("|"))
             docker_dir = run("docker", "info", "--format", "{{.DockerRootDir}}")
-            for mount in [DATA, docker_dir]:
-                require(shutil.disk_usage(mount).free > RESERVE + 4*db_size + 2*media_size,
-                        "Insufficient staging/restore space")
+            check_resources(db_size, media_size, docker_dir, local)
             print("Creating PostgreSQL dump", flush=True)
             with database.open("wb") as out:
                 run("docker", "exec", db, "pg_dump", "--lock-wait-timeout=30s", "-U", "ohvat",
@@ -212,12 +334,15 @@ def backup(env, remote, prefix="reklama"):
         if external:
             copy_objects(env, config, f"{prefix}-{env}-objects-1", manifest, stage)
         snapshot = upload(env, remote, stage)
+    if local:
+        rotate_local(env, remote, snapshot)
     write_private(DATA / ("backup-ok" if env == "dev" else "prod-backup-ok"), snapshot + "\n")
     print(f"Verified {env} snapshot {snapshot}, media entries {len(manifest)}")
 
 
 def inspect_or_restore(env, remote, selected):
-    rows = json.loads(run("restic", "--no-cache", "--json", "snapshots", "--tag", f"dealdo-{env}", env=remote))
+    rows = json.loads(run("restic", "--no-cache", "--json", "snapshots", "--tag", snapshot_tag(env, remote),
+                          env=remote))
     for row in rows:
         snapshot = row["id"]
         require(re.fullmatch("[0-9a-f]{64}", snapshot), "Invalid snapshot")
@@ -238,30 +363,64 @@ def inspect_or_restore(env, remote, selected):
     require(not selected, "Snapshot not found")
 
 
+def notify(env, remote, success, elapsed):
+    target = ""
+    if remote:
+        target = " · локально на VPS" if is_local(env, remote) else " · внешний S3"
+    status = ("✅ Копия PostgreSQL и медиа проверена" if success else
+              f"❌ Ошибка резервного копирования. Проверьте dealdo-backup@{env}.service")
+    try:
+        sys.path.insert(0, "/opt/reklama/ops")
+        from telegram_send import send
+        send("backup", f"DealDo {env.upper()}{target}\n{status}\nВремя выполнения {elapsed} с")
+    except Exception:
+        # An optional notification must never mask a backup failure or invalidate a good copy.
+        print("Backup notification unavailable", file=sys.stderr)
+
+
+def execute(args):
+    started = time.monotonic()
+    remote = None
+    success = False
+    try:
+        require(DATA.resolve(strict=True) == DATA and DATA.stat().st_uid == os.geteuid()
+                and not DATA.stat().st_mode & 0o022, "Unsafe backup data directory")
+        CONFIG.mkdir(exist_ok=True, mode=0o700)
+        private_dir(CONFIG)
+        path = CONFIG / f"{args.env}.json"
+        fd = os.open(CONFIG / "running.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_WRONLY | os.O_NONBLOCK, 0o600)
+        with os.fdopen(fd, "a") as lock:
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid(),
+                    "Unsafe backup lock")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            remote = open_repository(args.env, path, args.backend)
+            if args.action == "run":
+                backup(args.env, remote)
+                success = True
+            elif args.action != "configure":
+                inspect_or_restore(args.env, remote, args.snapshot if args.action == "restore" else None)
+    finally:
+        if args.action == "run":
+            notify(args.env, remote, success, int(time.monotonic() - started))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["configure", "run", "snapshots", "restore"])
     parser.add_argument("env", choices=["dev", "prod"])
     parser.add_argument("--snapshot")
+    parser.add_argument("--backend", choices=["s3", "local"])
     args = parser.parse_args()
     if args.action == "restore":
         require(re.fullmatch("[0-9a-f]{8,64}", args.snapshot or ""), "Use --snapshot ID")
+    if args.action == "configure":
+        args.backend = args.backend or "s3"
+    else:
+        require(args.backend is None, "--backend is only for configuration")
     require(os.geteuid() == 0, "Run as root")
     os.umask(0o077)
-    CONFIG.mkdir(exist_ok=True, mode=0o700)
-    path = CONFIG / f"{args.env}.json"
-    with (CONFIG / "running.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if args.action == "configure":
-            configure(args.env, path)
-        else:
-            require(path.is_file() and not path.is_symlink() and path.stat().st_uid == 0 and
-                    path.stat().st_mode & 0o077 == 0, "Unsafe or missing credential file")
-            remote = repository(args.env, json.loads(path.read_text()))
-            if args.action == "run":
-                backup(args.env, remote)
-            else:
-                inspect_or_restore(args.env, remote, args.snapshot if args.action == "restore" else None)
+    execute(args)
 
 
 if __name__ == "__main__":

@@ -47,7 +47,10 @@ def sample(env):
         metric("up", int(ok), name)
 
     def container(name):
-        state = json.loads(run("docker", "inspect", "-f", "{{json .State}}", name))
+        raw = run("docker", "inspect", "-f", "{{.RestartCount}} {{json .State}}", name)
+        restarts, body = raw.split(" ", 1)
+        metric("container_restarts_total", int(restarts), service)
+        state = json.loads(body)
         return state["Running"] and state.get("Health", {}).get("Status", "healthy") == "healthy"
 
     for service, name in SERVICES.items():
@@ -89,6 +92,7 @@ def sample(env):
     backup = DATA / ("backup-ok" if env == "dev" else "prod-backup-ok")
     metric("backup_seconds", backup.stat().st_mtime if backup.exists() else 0)
     metric("integration_configured", int((ROOT / env / ".sentry-dsn").is_file()), "Sentry")
+    metric("integration_configured", int((DATA / "sentry-issues" / f"{env}.json").is_file()), "SentryIssues")
     metric("integration_configured", int((DATA.parent / "alerts/token").is_file()), "Telegram")
     try:
         active = run("systemctl", "show", f"dealdo-backup@{env}.timer", "-p", "ActiveState", "--value")

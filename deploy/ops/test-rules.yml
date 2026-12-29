@@ -1,0 +1,52 @@
+rule_files: [/etc/prometheus/rules.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_http_duration_seconds_count{env="prod",route="/api/tasks"}'
+        values: '0+100x10'
+      - series: 'dealdo_backend_5xx_total{env="prod"}'
+        values: '0+8x10'
+      - series: 'dealdo_http_duration_seconds_count{env="dev",route="/api/tasks"}'
+        values: '0+1x10'
+      - series: 'dealdo_backend_5xx_total{env="dev"}'
+        values: '0+1x10'
+      - series: 'dealdo_backup_seconds{env="dev"}'
+        values: '0+0x10'
+      - series: 'dealdo_integration_configured{env="dev",service="restic"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: {env: prod, severity: critical}
+            exp_annotations:
+              summary: "Свыше 5% ответов API за 5 минут с ошибками 5xx."
+              value: "8.0%"
+      - eval_time: 8m
+        alertname: ProdBackupDisabled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ServiceDown
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_http_requests_total{env="dev",route="/api/admin/users",status="403"}'
+        values: '0+4x10'
+      - series: 'dealdo_integration_configured{env="prod",service="restic"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AdminDeniedBurst
+        exp_alerts:
+          - exp_labels: {env: dev, severity: critical, channel: security}
+            exp_annotations:
+              summary: "Отклонены запросы к административным маршрутам за 5 минут."
+              value: "20"
+      - eval_time: 8m
+        alertname: ProdBackupDisabled
+        exp_alerts:
+          - exp_labels: {env: prod, severity: critical, service: restic, channel: backup}
+            exp_annotations:
+              summary: "В PROD не включено ежедневное резервное копирование."
+              value: "0.0"

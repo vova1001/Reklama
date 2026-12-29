@@ -1,0 +1,16 @@
+[Unit]
+Description=DealDo Sentry issue notifications
+After=network-online.target
+ConditionPathExistsGlob=/opt/reklama/ops/data/sentry-issues/*.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/reklama/ops
+ExecStart=/usr/bin/python3 -B /opt/reklama/ops/sentry_issues.py poll
+TimeoutStartSec=450
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/reklama/ops/data/sentry-issues

@@ -32,9 +32,9 @@ docker compose config -q
 docker compose pull
 docker compose up -d --force-recreate
 bash check.sh
-install -m 644 dealdo-{sample,live}.{service,timer} /etc/systemd/system/
+install -m 644 dealdo-{sample,live,report,issues}.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now dealdo-{sample,live}.timer
+systemctl enable --now dealdo-{sample,live,report,issues}.timer
 systemctl start dealdo-{sample,live}.service
 test -s data/metrics/sample.prom
 grep -Fxq 'dealdo_live_up{env="dev",service="http-metrics"} 1.0' data/metrics/live.prom || { echo "DEV backend metrics unavailable. Check deployed image and dealdo-live.service"; exit 1; }
@@ -64,3 +64,9 @@ exec 9>&-
 echo 'OK https://grafana.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'
 
 if [[ ${1:-} == --setup ]]; then bash setup.sh; fi
+if [[ ${1:-} == --alerts ]]; then
+  (cd "$src/../.." && bash deploy/ops/external/update-release.sh) || {
+    echo 'Не обновлён обработчик отката. Проверь deploy/release.sh вручную. Базовые оповещения доступны.'
+  }
+  bash alerts-setup.sh
+fi

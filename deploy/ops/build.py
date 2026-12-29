@@ -96,6 +96,10 @@ panel(0,83,12,5,"Настройки · 1 есть / 0 нет · проверка
 panel(12,83,6,5,"Последняя проверенная копия · возраст","time() - (dealdo_backup_seconds > 0)","s","stat"," ")
 panels[-1]["fieldConfig"]["defaults"]["noValue"] = "Нет копии"
 panel(18,83,6,5,"Сбои Sentry · 5 мин","max_over_time(dealdo_sentry_failures[5m]) > bool 0","short","stat"," ")
+panel(0,88,12,6,"Перезапуски Docker · 15 мин","increase(dealdo_container_restarts_total[15m])")
+panel(12,88,12,6,"Sentry · принято за интервал сбора","dealdo_sentry_accepted")
+panel(0,94,12,6,"Ответы 401, 403, 429 · 5 мин",'sum by(status) (increase(dealdo_http_requests_total{status=~"401|403|429"}[5m]))',"short","timeseries","{{status}}")
+panel(12,94,12,6,"Авторизация · 5xx за 5 мин",'sum by(route) (increase(dealdo_http_requests_total{route=~"/api/auth/.+",status=~"5.."}[5m]))',"short","timeseries","{{route}}")
 save("dealdo", "DealDo · DEV / PROD", "dealdo-dev", "dealdo-http", "Маршруты и ошибки API")
 
 panels = []

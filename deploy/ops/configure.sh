@@ -32,19 +32,12 @@ if [[ -f telegram.token || -f telegram.chat ]]; then
   [[ -s telegram.token && -s telegram.chat ]] || exit 1
   chmod 600 telegram.token telegram.chat
 fi
-cp alertmanager.yml alerts/alertmanager.yml
 if [[ -f telegram.token && -f telegram.chat ]]; then
-  grep -Eq '^[0-9]+:[A-Za-z0-9_-]+$' telegram.token
-  chat=$(cat telegram.chat)
-  [[ $chat =~ ^-?[0-9]+$ ]]
+  python3 -B telegram_config.py > alerts/.next
   install -m 400 -o 65534 telegram.token alerts/token
-  cat >>alerts/alertmanager.yml <<CFG
-    telegram_configs:
-      - bot_token_file: /etc/alertmanager/token
-        chat_id: $chat
-        send_resolved: true
-        parse_mode: HTML
-        message: 'DealDo {{ .CommonLabels.env }} {{ .Status }} — {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} {{ .CommonLabels.method }} {{ .CommonLabels.route }} https://grafana.dealdo.site/d/dealdo-dev?var-env={{ or .CommonLabels.env "dev" }}'
-CFG
+else
+  cp alertmanager.yml alerts/.next
+  rm -f alerts/token
 fi
-chmod 644 alerts/alertmanager.yml
+chmod 644 alerts/.next
+mv alerts/.next alerts/alertmanager.yml

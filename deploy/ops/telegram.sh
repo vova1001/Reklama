@@ -1,41 +1,56 @@
 #!/usr/bin/env bash
-# Token stays out of argv and repository. Only run at the operator's terminal.
 set -euo pipefail
 umask 077
 [[ $EUID -eq 0 && -t 0 ]] || exit 2
 cd /opt/reklama/ops
-read -rsp 'Telegram bot token: ' token
-echo
-read -rp 'Telegram numeric chat id: ' chat
-[[ $token =~ ^[0-9]+:[A-Za-z0-9_-]+$ && $chat =~ ^-?[0-9]+$ ]]
-read -rp "Send test to $chat and enable alerts there? [y/N] " consent
-[[ $consent == y || $consent == Y ]] || exit 0
-printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
-  curl -q --proto '=https' -fs --max-time 12 --config - --data-urlencode "chat_id=$chat" --data-urlencode 'text=DealDo DEV + PROD: alert test' |
-  python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' || { echo 'Telegram test failed. Previous settings unchanged.'; exit 1; }
-exec 9>/opt/reklama/release.lock
-flock -w 600 9
+exec 8>data/telegram.lock
+flock -n 8 || { echo 'Другая настройка уже запущена'; exit 1; }
 tmp=$(mktemp -d .notify.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-if [[ -s telegram.token ]]; then cp telegram.token telegram.chat "$tmp/"; fi
-rollback() {
-  trap - ERR INT TERM
-  if [[ -s $tmp/telegram.token ]]; then cp "$tmp"/telegram.{token,chat} .; else rm -f telegram.token telegram.chat alerts/token; fi
+mkdir "$tmp/prev"
+if [[ ${1:-} == --forum ]]; then
+  python3 -B telegram_setup.py "$tmp"
+  [[ -s $tmp/telegram.topics ]] || exit 0
+else
+  read -rsp 'Telegram bot token: ' token
+  echo
+  read -rp 'Telegram numeric chat id: ' chat
+  [[ $token =~ ^[0-9]+:[A-Za-z0-9_-]+$ && $chat =~ ^-?[0-9]+$ ]]
+  read -rp "Send test to $chat and enable single-chat alerts there? [y/N] " consent
+  [[ $consent == y || $consent == Y ]] || exit 0
+  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
+    curl -q --proto '=https' -fs --max-time 12 --config - --data-urlencode "chat_id=$chat" --data-urlencode 'text=DealDo DEV + PROD: alert test' |
+    python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' || { echo 'Telegram test failed. Previous settings unchanged.'; exit 1; }
+  printf '%s' "$token" > "$tmp/telegram.token"
+  unset token
+  printf '%s' "$chat" > "$tmp/telegram.chat"
+fi
+exec 9>/opt/reklama/release.lock
+flock -w 600 9
+for file in telegram.{token,chat,topics}; do
+  if [[ -s $file ]]; then cp "$file" "$tmp/prev/"; fi
+done
+apply_settings() {
+  local file
+  for file in telegram.token telegram.chat telegram.topics; do
+    if [[ -s $1/$file ]]; then mv "$1/$file" "$file"; else rm -f "$file"; fi
+  done
   bash configure.sh
+  docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
   docker compose restart alertmanager
+}
+rollback() {
+  trap - ERR INT TERM HUP
+  apply_settings "$tmp/prev"
   echo 'Alertmanager setup failed, restored previous settings'
   exit 1
 }
-trap rollback ERR INT TERM
-printf '%s\n' "$token" > telegram.token
-unset token
-printf '%s\n' "$chat" > telegram.chat
-bash configure.sh
-docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
-docker compose restart alertmanager
+set -E
+trap rollback ERR INT TERM HUP
+apply_settings "$tmp"
 for i in {1..20}; do
   if docker compose exec -T prometheus wget -qO- http://alertmanager:9093/-/ready >/dev/null; then
-    trap - ERR INT TERM
+    trap - ERR INT TERM HUP
     echo 'Telegram test delivered, Alertmanager ready'
     exit 0
   fi

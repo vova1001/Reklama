@@ -7,6 +7,7 @@ for file in *.sh backup/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
+python3 -B -m unittest test_telegram test_report test_sentry_issues
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
 python3 build.py
 git diff --exit-code -- dashboards
@@ -58,7 +59,16 @@ printf "123456:example\n" > telegram.token
 printf "123456\n" > telegram.chat
 sed "s/install -m 400 -o 65534/install -m 644/" configure.sh | bash
 docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+printf '%s' -10012345 > telegram.chat
+python3 -B -c "from test_telegram import IDS; import json; print(json.dumps(IDS))" > telegram.topics
+sed "s/install -m 400 -o 65534/install -m 644/" configure.sh | bash
+docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+for item in "dev env=dev severity=critical" "critical env=prod severity=critical" "warning env=prod severity=warning" "security env=dev channel=security" "sentry env=prod channel=sentry" "backup env=dev channel=backup"; do
+  read -ra labels <<< "$item"
+  docker compose exec -T alertmanager amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --verify.receivers="${labels[0]}" "${labels[@]:1}"
+done
 cp "$tmp/alerts/test.yml" alerts/alertmanager.yml
+docker compose exec -T prometheus sh -c 'cat > /tmp/test-rules.yml && promtool test rules /tmp/test-rules.yml' < test-rules.yml
 python3 sample.py
 python3 live.py
 # CI-only fixture verifies actual textfile -> Prometheus ingestion independently of Go tests.
