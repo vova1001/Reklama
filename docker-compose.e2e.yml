@@ -21,6 +21,7 @@ services:
   backend:
     environment:
       # Тесты проверяют URL OAuth и отмену входа без обмена кода с Google.
+      DEALDO_ACTIVITY_ENABLED: ${DEALDO_ACTIVITY_ENABLED:-false}
       GOOGLE_CLIENT_ID: e2e-local-client
       GOOGLE_CLIENT_SECRET: e2e-local-secret
       TELEGRAM_BOT_TOKEN: "100000:e2e-fake-token"

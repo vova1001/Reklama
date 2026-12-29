@@ -5,6 +5,7 @@ import AccountMenu from '../../features/workspace/AccountMenu';
 import Bell from '../../features/workspace/Bell';
 import BottomNav from '../../features/workspace/BottomNav';
 import Overlays from '../../shared/ui/Overlays';
+import PageActivity from '../../shared/PageActivity';
 import type { Page } from '../../content/app';
 import type { Mode } from '../../lib/auth';
 import '../../styles/auth.css';
@@ -76,6 +77,7 @@ export default async function App(props: Props & { children?: React.ReactNode })
           <Overlays />
         </div>
         <WorkspaceBehavior />
+        {me.activityEnabled === true && <PageActivity userId={me.user.id} />}
       </div>
     </>
   );

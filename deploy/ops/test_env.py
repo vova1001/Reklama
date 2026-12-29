@@ -1,4 +1,5 @@
 import tempfile
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 import sample
@@ -20,6 +21,25 @@ with tempfile.TemporaryDirectory() as tmp:
         (sample.ROOT / 'prod/current').write_text('release')
         sample.main()
         assert {'test_dev','test_prod'} <= set(path.read_text().splitlines())
+
+    # No external probes in these tests. Only report an installed export service.
+    with patch.object(sample, "services", return_value={}), \
+            patch.object(sample.socket, "create_connection", side_effect=OSError), \
+            patch.object(sample.urllib.request, "urlopen", side_effect=OSError):
+        for env, state, expected_failure in [
+            ("dev", "LoadState=loaded\nActiveState=inactive", 0),
+            ("prod", "ActiveState=failed\nLoadState=loaded", 1),
+            ("prod", "LoadState=not-found\nActiveState=inactive", None),
+            ("dev", FileNotFoundError(), None),
+            ("prod", subprocess.CalledProcessError(1, "systemctl"), None),
+        ]:
+            with patch.object(sample, "run", side_effect=["active", "inactive", state]) as run:
+                metrics = sample.sample(env)
+                assert run.call_args.args[2] == f"dealdo-activity@{env}.service"
+                rows = [row for row in metrics if row.startswith("dealdo_activity_export_failed")]
+                assert rows == ([] if expected_failure is None else [
+                    f'dealdo_activity_export_failed{{env="{env}"}} {float(expected_failure)}'])
+                assert f'dealdo_backup_failed{{env="{env}"}} 0.0' in metrics
 
 # Partial snapshots must fail setup even when every remaining metric is green.
 from verify_data import expected, verify

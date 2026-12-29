@@ -22,6 +22,12 @@ if [[ -s telegram.token && -s alerts/token ]]; then echo 'Telegram: configured';
 for env in dev prod; do
   if [[ ! -s /opt/reklama/$env/current ]]; then echo "$env: awaiting release"; continue; fi
   if [[ -s /opt/reklama/$env/.sentry-dsn ]]; then echo "$env Sentry DSN: installed"; else echo "$env Sentry: OFF"; fi
+  if systemctl is-active --quiet "dealdo-activity@$env.timer"; then
+    echo "$env activity export timer: active"
+    if systemctl is-failed --quiet "dealdo-activity@$env.service"; then echo "$env last export failed"; exit 1; fi
+  else
+    echo "$env activity export timer: OFF"
+  fi
   if systemctl is-active --quiet "dealdo-backup@$env.timer"; then echo "$env backup timer: active"; else echo "$env backup: OFF"; fi
 done
 if [[ -s telegram.topics ]]; then

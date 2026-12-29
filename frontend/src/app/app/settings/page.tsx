@@ -102,6 +102,17 @@ export default async function WorkspacePage() {
           </div>
           <p className="ferr" data-err="form" role="alert"></p>
         </section>
+
+        {me.activityEnabled === true && (
+          <section className="sec" aria-labelledby="activity-t">
+            <h2 id="activity-t" className="sec-h">Журнал действий</h2>
+            <p className="muted">
+              Для разбора ошибок и защиты аккаунта мы храним в базе 30 дней ваш ID, время, названия
+              разделов и результаты операций. Техлид получает зашифрованный архив через Telegram.
+              Тексты форм, пароли и поисковые запросы в этот журнал не попадают.
+            </p>
+          </section>
+        )}
       </App>
     </>
   );

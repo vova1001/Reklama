@@ -1,6 +1,7 @@
 import Icon from '../../shared/ui/Icon';
 import Mark from '../../shared/ui/Mark';
 import Overlays from '../../shared/ui/Overlays';
+import PageActivity from '../../shared/PageActivity';
 import AdminBehavior from './AdminBehavior';
 import { can, ROLE_TITLE } from '../../lib/admin';
 import { requireStaff } from '../../server/session';
@@ -79,6 +80,7 @@ export default async function Admin({ page, children }: { page: AdminPage; child
       </div>
 
       <AdminBehavior />
+      {me.activityEnabled === true && <PageActivity userId={me.user.id} />}
     </div>
   );
 }

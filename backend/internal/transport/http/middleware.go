@@ -159,6 +159,7 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 			s.fail(w, r, err)
 			return
 		}
+		markActor(r, u.ID)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
 	})
 }

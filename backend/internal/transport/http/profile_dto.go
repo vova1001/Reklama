@@ -43,6 +43,8 @@ type profilesFilledDTO struct {
 }
 
 type meDTO struct {
+	ActivityEnabled bool `json:"activityEnabled,omitempty"`
+
 	User       userDTO           `json:"user"`
 	Providers  []string          `json:"providers"`
 	Profiles   profilesFilledDTO `json:"profiles"`

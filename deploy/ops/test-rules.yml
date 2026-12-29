@@ -29,6 +29,40 @@ tests:
       - eval_time: 8m
         alertname: ServiceDown
         exp_alerts: []
+      - eval_time: 8m
+        alertname: ActivityExportFailed
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_activity_record_failures{env="dev"}'
+        values: '0 2 0+0x8'
+      - series: 'dealdo_activity_record_failures{env="prod"}'
+        values: '0+0x10'
+      - series: 'dealdo_activity_export_failed{env="dev"}'
+        values: '0+0x10'
+      - series: 'dealdo_activity_export_failed{env="prod"}'
+        values: '0 1 1 0+0x7'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ActivityRecordFailed
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning}
+            exp_annotations:
+              summary: "За последние 5 минут были ошибки записи действий пользователей."
+              value: "2"
+      - eval_time: 2m
+        alertname: ActivityExportFailed
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Сбой ежедневной выгрузки журнала действий. Проверь службу dealdo-activity."
+              value: "1"
+      - eval_time: 8m
+        alertname: ActivityRecordFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ActivityExportFailed
+        exp_alerts: []
   - interval: 1m
     input_series:
       - series: 'dealdo_http_requests_total{env="dev",route="/api/admin/users",status="403"}'

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"ohvat/backend/internal/activity"
 	"ohvat/backend/internal/domain"
 	"ohvat/backend/internal/service"
 )
@@ -144,6 +145,7 @@ type Reporter interface {
 // Options — настройки транспорта (из config).
 type Options struct {
 	Reporter      Reporter
+	Activity      activity.Recorder
 	Origin        string // схема+хост сайта из PUBLIC_URL — для проверки Origin
 	SecureCookies bool   // PUBLIC_URL на https
 	// Лимиты (токен-бакеты); nil — без лимита. APILimiter — весь /api по адресу; AuthLimiter — вход по адресу
@@ -210,7 +212,7 @@ func New(svc Services, opt Options) *Server {
 // Routes — все маршруты API.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(requestID, s.metrics.logRequests(r, s.opt.Reporter))
+	r.Use(requestID, s.logRequests(r, s.opt.Reporter))
 	r.Get("/healthz", s.getHealth)
 	r.With(limit(s.opt.APILimiter, byIP("browser-error:"))).Post("/api/telemetry/js-error", s.browserError)
 	r.With(limit(s.opt.APILimiter, byIP("media:"))).Get("/media/{id}/{file}", s.getMedia)
@@ -257,6 +259,9 @@ func (s *Server) Routes() http.Handler {
 		r.Route("/me", func(r chi.Router) {
 			r.Use(noStore, s.requireUser, limit(s.opt.UserLimiter, byUser("user:")))
 			r.Get("/", s.getMe)
+			if s.opt.Activity != nil {
+				r.Post("/activity/page", s.pageView)
+			}
 			r.Patch("/mode", s.patchMode)
 			r.Put("/profile", s.putBasics)
 			r.Get("/profile/business", s.getBusiness)

@@ -101,6 +101,14 @@ def sample(env):
         active = failed = "unknown"
     metric("integration_configured", int(active == "active"), "restic")
     metric("backup_failed", int(failed == "failed"))
+    # Older hosts may have no export unit. A successful oneshot is normally inactive.
+    try:
+        state = run("systemctl", "show", f"dealdo-activity@{env}.service",
+                    "-p", "LoadState", "-p", "ActiveState").splitlines()
+        if "LoadState=loaded" in state:
+            metric("activity_export_failed", int("ActiveState=failed" in state))
+    except (OSError, subprocess.SubprocessError):
+        pass
     metric("sample_seconds", now)
     return values
 
