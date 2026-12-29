@@ -17,8 +17,8 @@ Grafana access. Inspect after two minutes:
 
     cd /opt/reklama/ops
     docker compose ps
-    systemctl status dealdo-sample.timer --no-pager
-    grep '^dealdo_up' data/metrics/sample.prom
+    systemctl status dealdo-{sample,live}.timer --no-pager
+    grep -E '^dealdo_(live_)?up' data/metrics/{sample,live}.prom
     docker compose exec -T prometheus promtool query instant http://localhost:9090 'up'
 
 To send a test message and enable Telegram, run bash /opt/reklama/ops/telegram.sh
@@ -27,10 +27,35 @@ BackupStale stays active until an external backup job updates
 /opt/reklama/ops/data/backup-ok after verified off-host database and object
 backup. This stack does not perform backups. Test restores separately.
 
-The sampler uses a bounded window of container logs (last 10k lines per service,
-at most 120s). Rates, p95 and browser error counts are estimates. Browser reports
-are untrusted. Loki receives selected fields only. Checks run on this host.
-Use an independent external HTTPS monitor for host or network loss.
+## Live monitoring
+
+The overview (/d/dealdo-dev) links to /d/dealdo-http. Select dev or prod, then
+filter by method and route template. The left table shows counts by HTTP status
+since this backend process started. The right table estimates volume in the
+selected range. Increase/rate need multiple scrapes and can miss the first
+request of a new series. The p95 and p99 graphs use histogram buckets.
+Backend data includes internal API calls, excludes health probes and does not
+cover requests that never reached Go (e.g. broken DNS, proxy or client network).
+
+dealdo-live.timer runs every 15s. It reads a fixed loopback endpoint via docker
+exec, PostgreSQL and Redis statistics, docker stats and sanitized event logs.
+The backend metric port must stay private. Prometheus scrapes every 15s,
+Grafana refreshes every 15s. Allow a few cycles. HTTPS checks run every minute.
+The DB slow gauge counts active queries older than 1s at sampling time.
+Memory is the Docker CLI estimate. Redis maxmemory and container RAM are distinct.
+Activity includes monitoring traffic. PROD remains inactive before first release.
+
+Use the 32-character X-Support-ID from a 5xx response in the support field.
+This filters error logs, not graph labels. No user identity is included.
+The app shows a code for supported API and upload errors when a header exists.
+Error details stay on the host. Browser reports are untrusted (one per page).
+Loki reads selected fields only, up to 10k lines/container per interval and
+120s of history on catch-up, with at most 500 non-5xx HTTP rows per service.
+High volume or container replacement can drop logs. Request counters are
+independent of this sampling. Counters reset on backend restart.
+The alerts include first observed 5xx, sustained slow routes (except long
+polls and media), deadlocks, Redis errors and collector failures.
+Use independent external monitoring for a complete VPS or network outage.
 
 Point grafana.dealdo.site to 68.164.180.64 before installing. The installer
 also migrates the original admin.dev route and keeps existing Grafana volumes.

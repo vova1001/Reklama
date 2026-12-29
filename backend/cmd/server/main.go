@@ -202,6 +202,22 @@ func run(log *slog.Logger) error {
 
 	// HTTP, очередь писем, очистка кодов и сессий, очистка лимитов — под одним контекстом; остановка — по сигналу
 	g, gctx := errgroup.WithContext(ctx)
+	// Только loopback контейнера. Недоступность телеметрии не останавливает API.
+	metrics := &http.Server{
+		Addr:              "127.0.0.1:9091",
+		Handler:           api.MetricsHandler(),
+		ReadHeaderTimeout: 3 * time.Second,
+		WriteTimeout:      5 * time.Second,
+		IdleTimeout:       10 * time.Second,
+	}
+	g.Go(func() error {
+		stopMetrics := context.AfterFunc(gctx, func() { _ = metrics.Close() })
+		defer stopMetrics()
+		if err := metrics.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Warn("метрики API недоступны", "err", err)
+		}
+		return nil
+	})
 	g.Go(func() error {
 		log.Info("сервер запущен", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

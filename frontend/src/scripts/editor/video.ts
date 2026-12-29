@@ -3,7 +3,7 @@
 // video_poster — не вышло (кодек, браузер) — без заставки. Ссылку проверяем по белому списку сразу (окончательно — сервер,
 // он же строит адрес для встраивания).
 import type { components } from '../../lib/api.gen';
-import { csrfToken } from '../../lib/client';
+import { ConfigFailure, csrfToken, serverFailure } from '../../lib/client';
 import { toast } from '../../lib/ui';
 import { h, ic, vanish } from './dom';
 
@@ -148,12 +148,14 @@ export class VideoList {
     xhr.onerror = () => fail('Нет связи — попробуйте ещё раз');
     xhr.ontimeout = () => fail('Слишком долго — попробуйте файл поменьше');
     xhr.onload = async () => {
-      let body: { id?: string; src?: string; error?: { message: string } } = {};
+      let body: { id?: string; src?: string; error?: { message: string; code?: string } } = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
         /* не JSON — общая ошибка ниже */
       }
+      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'), body?.error?.code);
+      if (failure) return fail(failure);
       if (xhr.status === 401) return location.assign('/login');
       if (xhr.status !== 201 || !body.id) return fail(body.error?.message ?? 'Не загрузилось');
       state.textContent = 'Готовим заставку…';
@@ -171,7 +173,7 @@ export class VideoList {
       xhr.timeout = 600_000;
       xhr.setRequestHeader('X-CSRF-Token', tok);
       xhr.send(form);
-    }, () => fail('Нет связи'));
+    }, (e) => fail(e instanceof ConfigFailure ? e.message : 'Нет связи'));
   }
 }
 

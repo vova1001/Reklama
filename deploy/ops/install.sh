@@ -32,11 +32,12 @@ docker compose config -q
 docker compose pull
 docker compose up -d --force-recreate
 bash check.sh
-install -m 644 dealdo-sample.service dealdo-sample.timer /etc/systemd/system/
+install -m 644 dealdo-{sample,live}.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now dealdo-sample.timer
-systemctl start dealdo-sample.service
+systemctl enable --now dealdo-{sample,live}.timer
+systemctl start dealdo-{sample,live}.service
 test -s data/metrics/sample.prom
+grep -Fxq 'dealdo_live_up{env="dev",service="http-metrics"} 1.0' data/metrics/live.prom || { echo "DEV backend metrics unavailable. Check deployed image and dealdo-live.service"; exit 1; }
 grep -Eq '^dealdo_sample_seconds\{env="dev"\} [1-9]' data/metrics/sample.prom
 if ! grep -Fxq 'grafana.dealdo.site {' "$routes/Caddyfile"; then
   cp "$routes/Caddyfile" Caddyfile.before

@@ -1,14 +1,17 @@
 groups:
-  - name: dealdo-dev
+  - name: dealdo
     rules:
       - alert: CollectorStale
         expr: absent(dealdo_sample_seconds{env="dev"}) or time() - dealdo_sample_seconds > 150
         for: 1m
+      - alert: LiveCollectorStale
+        expr: (dealdo_enabled == 1 unless on(env) dealdo_live_seconds) or time() - dealdo_live_seconds > 60
+        for: 30s
       - alert: MonitoringTargetDown
-        expr: up == 0
-        for: 2m
+        expr: up == 0 or node_textfile_scrape_error > 0
+        for: 1m
       - alert: ServiceDown
-        expr: dealdo_up == 0
+        expr: dealdo_up == 0 or dealdo_live_up == 0
         for: 1m
       - alert: DiskFullSoon
         expr: dealdo_disk_percent > 80
@@ -16,6 +19,9 @@ groups:
       - alert: MemoryPressure
         expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.90
         for: 5m
+      - alert: ContainerMemoryHigh
+        expr: dealdo_memory_percent > 90
+        for: 3m
       - alert: CPUHigh
         expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.85
         for: 10m
@@ -23,14 +29,31 @@ groups:
         expr: dealdo_certificate_days < 14
         for: 2m
       - alert: BackendErrors
-        expr: avg_over_time(dealdo_errors[5m]) / clamp_min(avg_over_time(dealdo_requests[5m]), 20) > 0.02
-        for: 3m
+        expr: increase(dealdo_backend_5xx_total[2m]) > 0 or max_over_time(dealdo_observed_5xx[2m]) > 0
       - alert: SlowAPI
-        expr: dealdo_p95_ms > 1000 and dealdo_requests >= 10
-        for: 5m
+        expr: |
+          histogram_quantile(0.95, sum by(env,method,route,le) (
+            rate(dealdo_http_duration_seconds_bucket{route!="/api/auth/telegram/bot/status",route!~"/media/.*|/api/me/media.*"}[5m])
+          )) > 1 and on(env,method,route) increase(dealdo_http_duration_seconds_count[5m]) >= 20
+        for: 3m
       - alert: BackupStale
         expr: time() - dealdo_backup_seconds > 90000
         for: 5m
       - alert: BrowserErrors
-        expr: dealdo_js_errors >= 5
+        expr: increase(dealdo_browser_reports_total[5m]) >= 5
+      - alert: RedisMemoryHigh
+        expr: dealdo_redis_used_memory / (dealdo_redis_maxmemory > 0) > 0.85
         for: 2m
+      - alert: RedisErrors
+        expr: increase(dealdo_redis_total_error_replies[5m]) > 0 or increase(dealdo_redis_evicted_keys[5m]) > 0
+      - alert: DatabaseConnectionsHigh
+        expr: dealdo_db_connections / dealdo_db_max_connections > 0.8
+        for: 2m
+      - alert: DatabaseLockWait
+        expr: dealdo_db_lock_waits > 0
+        for: 1m
+      - alert: DatabaseDeadlocks
+        expr: increase(dealdo_db_deadlocks[5m]) > 0
+      - alert: LogWindowFull
+        expr: dealdo_log_window_full > 0
+        for: 1m

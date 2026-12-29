@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: "1.25", cache-dependency-path: backend/go.sum }
-      - run: test -z "$(gofmt -l .)"
+      - run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
       - uses: golangci/golangci-lint-action@v8
         with: { working-directory: backend, version: latest }
@@ -52,6 +52,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up --build -d --wait
+      - name: Verify the API metrics from inside the backend container
+        run: |
+          docker compose exec -T backend wget -qO- http://127.0.0.1:8080/api/auth/config >/dev/null
+          docker compose exec -T backend wget -qO- http://127.0.0.1:9091/metrics |
+            PYTHONPATH=deploy/ops python3 -c 'import json,sys; from live import render_http; metrics=render_http(json.load(sys.stdin), "dev"); assert any("/api/auth/config" in line for line in metrics)'
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci && npx playwright install --with-deps chromium

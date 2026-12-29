@@ -17,7 +17,8 @@ export function toast(msg: string, undo?: () => void) {
     : null;
   el.classList.add('is-on');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove('is-on'), undo ? 6000 : 3200);
+  const duration = undo ? 6000 : msg.includes('Код обращения:') ? 15000 : 3200;
+  toastTimer = window.setTimeout(() => el.classList.remove('is-on'), duration);
 }
 
 /** Не вошёл (сессия истекла или вышли на другом устройстве) — на вход. */

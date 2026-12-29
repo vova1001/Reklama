@@ -19,16 +19,26 @@ func RequestID(ctx context.Context) string {
 	return id
 }
 
-// Handler добавляет request_id к записям, сделанным через slog.*Context.
+type supportKey struct{}
+
+// WithSupportID связывает события одного запроса с кодом из заголовка ответа.
+func WithSupportID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, supportKey{}, id)
+}
+
+// Handler добавляет request_id и support_id к записям, сделанным через slog.*Context.
 type Handler struct{ slog.Handler }
 
 // NewHandler оборачивает обработчик журнала.
 func NewHandler(h slog.Handler) *Handler { return &Handler{Handler: h} }
 
-// Handle добавляет request_id.
+// Handle добавляет идентификаторы запроса.
 func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	if id := RequestID(ctx); id != "" {
 		r.AddAttrs(slog.String("request_id", id))
+	}
+	if id, _ := ctx.Value(supportKey{}).(string); id != "" {
+		r.AddAttrs(slog.String("support_id", id))
 	}
 	return h.Handler.Handle(ctx, r)
 }
