@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/gen2brain/heic v0.5.0
 	github.com/gen2brain/webp v0.5.5
-	github.com/go-chi/chi/v5 v5.2.3
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/pressly/goose/v3 v3.24.3
 	github.com/redis/go-redis/v9 v9.14.1

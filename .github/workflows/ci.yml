@@ -108,6 +108,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
       - run: bash deploy/ops/ci.sh
+      - name: Report Grafana DNS readiness before VPS setup
+        run: |
+          ips=$(getent ahostsv4 grafana.dealdo.site | awk '{print $1}' | sort -u) || ips=""
+          if [[ $ips == 68.164.180.64 ]]; then
+            echo "Grafana DNS ready for Servury"
+          else
+            echo "::warning::Verify the A record for grafana.dealdo.site before running the VPS installer"
+          fi
 
   backup:
     runs-on: ubuntu-latest
