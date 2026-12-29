@@ -92,6 +92,10 @@ grid(48, [
 for target, expr, label in [(6, "rate(dealdo_db_rollbacks_total{env=\"$env\"}[2m])", "ROLLBACK"), (10, "dealdo_redis_maxmemory{env=\"$env\"}", "Лимит")]:
     chart = panels[22 + target]
     chart["targets"].append(dict(chart["targets"][0], refId="B", expr=expr, legendFormat=label))
+panel(0,83,12,5,"Настройки · 1 есть / 0 нет · проверка доставки отдельно","dealdo_integration_configured",kind="stat")
+panel(12,83,6,5,"Последняя проверенная копия · возраст","time() - (dealdo_backup_seconds > 0)","s","stat"," ")
+panels[-1]["fieldConfig"]["defaults"]["noValue"] = "Нет копии"
+panel(18,83,6,5,"Сбои Sentry · 5 мин","max_over_time(dealdo_sentry_failures[5m]) > bool 0","short","stat"," ")
 save("dealdo", "DealDo · DEV / PROD", "dealdo-dev", "dealdo-http", "Маршруты и ошибки API")
 
 panels = []

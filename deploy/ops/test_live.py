@@ -23,6 +23,10 @@ class TestLive(unittest.TestCase):
         browser = dict(ROW, method="POST", route="/api/telemetry/js-error", counts={"204":10})
         self.assertIn('dealdo_browser_reports_total{env="prod"} 10', render_http([browser], "prod"))
 
+    def test_delivery_warning_is_sanitized(self):
+        raw = json.dumps(dict(msg="Sentry delivery failed", detail="secret"))
+        self.assertEqual(event(raw,"backend"), dict(service="sentry", event="delivery_failed"))
+
     def test_bad_rows(self):
         bad = copy.deepcopy(ROW)
         bad["buckets"]["0.1"] = 1

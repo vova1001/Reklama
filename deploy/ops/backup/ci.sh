@@ -40,7 +40,13 @@ backup.ROOT = Path(sys.argv[1])
 backup.DATA = backup.ROOT / "ops/data"
 backup.RESERVE = 0  # disposable GitHub runner
 prefix = sys.argv[2]
-remote = dict(backup.BASE_ENV, RESTIC_REPOSITORY=str(backup.ROOT/"repo"), RESTIC_PASSWORD=secrets.token_hex(32))
+# CI only: in addition to the temporary local PROD repository, test restic's
+# S3 driver against a separate prefix in the disposable private S3 fixture.
+ip = backup.run("docker","inspect","-f","{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                prefix+"-dev-objects-1")
+remote = dict(backup.BASE_ENV, RESTIC_REPOSITORY=f"s3:http://{ip}:8333/dealdo-dev/ci-backups",
+              AWS_ACCESS_KEY_ID="testkey", AWS_SECRET_ACCESS_KEY="testSecret1234567",
+              AWS_DEFAULT_REGION="us-east-1", RESTIC_PASSWORD=secrets.token_hex(32))
 backup.run("restic", "--no-cache", "init", env=remote)
 backup.backup("dev", remote, prefix)
 assert (backup.DATA / "backup-ok").read_text().strip()

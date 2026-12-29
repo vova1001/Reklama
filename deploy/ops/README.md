@@ -1,31 +1,54 @@
-# DealDo DEV + PROD monitoring
+# Мониторинг и восстановление DealDo
 
-After successful DEV CD run as root in the matching dev checkout:
+## Установка на Servury
 
-    bash deploy/ops/install.sh
+Дождитесь успешного CD DEV и проверьте A-запись grafana.dealdo.site на 68.164.180.64.
+Выполните от root по SSH из чистой копии ветки dev.
 
-This restarts edge once on first activation. The previous routes are saved at
-/opt/reklama/ops/Caddyfile.before. Keep private files out of the checkout.
-At https://grafana.dealdo.site sign in as techlead. Read the initial
-password privately with the command below and change it in Grafana. Changing
-.env afterwards does not rotate the stored Grafana password.
+    cd /opt/reklama-source && git pull --ff-only origin dev && bash deploy/ops/install.sh --setup
+
+Установщик сверяет версию с развёрнутым DEV, обновляет контейнеры мониторинга
+и проверяет доступность Grafana. При смене маршрутов он кратко перезапускает
+Caddy. Предыдущий файл сохраняется в /opt/reklama/ops/Caddyfile.before.
+PROD остаётся выключенным до самостоятельного релиза.
+
+Панель [Grafana](https://grafana.dealdo.site) использует отдельную учётную
+запись techlead. Посмотрите начальный пароль в приватном терминале и
+смените его в Grafana. После первого запуска изменение .env не обновляет
+пароль в базе. Разработчикам создайте отдельные аккаунты Viewer.
 
     sed -n 's/^OPS_PASSWORD=//p' /opt/reklama/ops/.env
 
-Give each developer their own Viewer account in Grafana. DealDo roles have no
-Grafana access. Inspect after two minutes:
+На каждом вопросе Enter пропускает интеграцию. Повторный запуск мастера
+и отдельная проверка доступны после установки.
 
-    cd /opt/reklama/ops
-    docker compose ps
-    systemctl status dealdo-{sample,live}.timer --no-pager
-    grep -E '^dealdo_(live_)?up' data/metrics/{sample,live}.prom
-    docker compose exec -T prometheus promtool query instant http://localhost:9090 'up'
+    bash /opt/reklama/ops/setup.sh
+    bash /opt/reklama/ops/verify.sh
 
-To send a test message and enable Telegram, run bash /opt/reklama/ops/telegram.sh
-and enter a dedicated bot token and numeric chat ID locally.
-BackupStale stays active until an external backup job updates
-/opt/reklama/ops/data/backup-ok after verified off-host database and object
-backup. This stack does not perform backups. Test restores separately.
+* **Telegram**. Приготовьте отдельный токен бота и числовой ID закрытого
+  чата. После подтверждения отправляется тест и перезапускается Alertmanager.
+  Пока нет проверенного бэкапа, может приходить предупреждение BackupStale.
+* **Sentry SaaS**. Используйте отдельный проект DEV. Введите DSN в доверенном
+  SSH-сеансе. Обновится только контейнер backend с кратким перерывом работы DEV.
+  Скрипт проверяет запуск обработчика, тестовое событие наружу не отправляется.
+  Для ошибок 5xx и паник передаются шаблон маршрута, метод, код поддержки
+  при наличии и ограниченные технические детали. Из браузера передаются
+  категория и позиция ошибки без текста, URL, cookies или пользовательского ID.
+  Это выборка с ограничением частоты. Подробность и доступность доставки
+  проверяйте в проекте Sentry. Отключение через bash /opt/reklama/ops/sentry.sh dev disable.
+* **[Резервные копии](backup/README.md)**. Подготовьте независимый приватный
+  S3-бакет, ключи для него и пароль restic. Храните пароль, ключи шифрования
+  приложения и конфигурацию среды в защищённом месте вне VPS. Мастер запускает
+  полную проверку до включения таймера. Учтите трафик, ежедневное чтение и
+  стоимость хранения. Автоматического удаления снимков нет.
+* **[Внешняя проверка](external/README.md)**. Работает через GitHub Actions
+  независимо от VPS. После установки включите UPTIME_GRAFANA=true. Для
+  оповещений при полной недоступности сервера отдельно задайте секреты
+  UPTIME_BOT_TOKEN и UPTIME_CHAT_ID. Не присылайте токены в чат или Git.
+
+Интеграции добавляются в DEV по выбору. Для PROD нужны свои DSN и хранилище
+после первого релиза. Фильтр окружения в Grafana разделяет данные визуально.
+Все пользователи этой организации должны иметь право видеть обе среды.
 
 ## Live monitoring
 
