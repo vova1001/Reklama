@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"maps"
@@ -79,22 +80,28 @@ func requestRoute(mux *chi.Mux, r *http.Request, status int) routeKey {
 	return routeKey{method, strings.TrimSuffix(route, "/")}
 }
 
-func (m *requestMetrics) logRequests(mux *chi.Mux, reporter Reporter) func(http.Handler) http.Handler {
+func (s *Server) logRequests(mux *chi.Mux, reporter Reporter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
+			var ref *activityRef
+			if s.opt.Activity != nil {
+				ref = &activityRef{}
+				r = r.WithContext(context.WithValue(r.Context(), activityKey{}, ref))
+			}
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			panicCaught := serveSafely(ww, r, next)
 			if r.URL.Path == "/healthz" {
 				return
 			}
-			elapsed := time.Since(start)
 			status := ww.Status()
 			if status == 0 {
 				status = http.StatusOK
 			}
 			key := requestRoute(mux, r, status)
-			m.record(key, status, elapsed.Seconds())
+			s.observeOutcome(r, ref, key, status)
+			elapsed := time.Since(start)
+			s.metrics.record(key, status, elapsed.Seconds())
 			if reporter != nil && (status >= 500 || panicCaught) {
 				reporter.Backend(logx.SupportID(r.Context()), key.method, key.route, status, panicCaught)
 			}

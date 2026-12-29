@@ -37,7 +37,9 @@ let csrf = '';
 /** CSRF-токен для запросов вне api() (загрузка файлов через XHR); force — получить заново. */
 export async function csrfToken(force = false): Promise<string> {
   if (csrf && !force) return csrf;
-  const res = await fetch('/api/auth/config', { credentials: 'same-origin', signal: AbortSignal.timeout(10_000) });
+  const res = await fetch('/api/auth/config', {
+    credentials: 'same-origin', referrerPolicy: 'strict-origin', signal: AbortSignal.timeout(10_000),
+  });
   const failure = serverFailure(res.status, res.headers.get('X-Support-ID'));
   if (failure) throw new ConfigFailure(res.status, failure);
   if (!res.ok) throw new Error(String(res.status));
@@ -56,6 +58,8 @@ export async function api<T>(method: Method, path: string, body?: unknown, retri
     const res = await fetch(path, {
       method,
       credentials: 'same-origin',
+      // Не передаём адрес открытой страницы с идентификаторами и поисковыми запросами.
+      referrerPolicy: 'strict-origin',
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeout),

@@ -13,7 +13,9 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMeDTO(o))
+	result := toMeDTO(o)
+	result.ActivityEnabled = s.opt.Activity != nil
+	writeJSON(w, http.StatusOK, result)
 }
 
 // PATCH /api/me/mode — переключить режим «Бизнес / Автор».
@@ -27,7 +29,9 @@ func (s *Server) patchMode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toMeDTO(o))
+	result := toMeDTO(o)
+	result.ActivityEnabled = s.opt.Activity != nil
+	writeJSON(w, http.StatusOK, result)
 }
 
 // PUT /api/me/profile — общие данные: как вас называть и город.

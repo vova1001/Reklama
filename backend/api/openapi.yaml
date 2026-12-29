@@ -293,6 +293,33 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooMany" }
+  /api/me/activity/page:
+    post:
+      summary: Отметить просмотр раздела для текущего пользователя
+      operationId: reportPageView
+      tags: [account]
+      security: [{ session: [] }]
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [page]
+              properties:
+                page:
+                  type: string
+                  enum: [app.feed, app.card, app.creator, app.notifications, app.page, app.profile, app.settings, app.task, app.tasks, app.task_edit, app.task_new, admin.dashboard, admin.2fa, admin.audit, admin.complaints, admin.complaint, admin.queue, admin.review, admin.settings, admin.users, admin.user]
+      responses:
+        "204": { description: Просмотр записан }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Журнал выключен }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { description: Журнал временно недоступен }
   /api/me/mode:
     patch:
       summary: Переключить режим «Бизнес / Автор»
@@ -2023,6 +2050,7 @@ components:
       type: object
       required: [user, providers, profiles, checklist, completion]
       properties:
+        activityEnabled: { type: boolean }
         user: { $ref: "#/components/schemas/User" }
         providers:
           type: array

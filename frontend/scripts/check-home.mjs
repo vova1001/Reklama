@@ -5,7 +5,9 @@ import { once } from 'node:events';
 
 const dashboardReads = [];
 const privateReads = [];
+const pageReports = [];
 const api = createServer((req, res) => {
+  if (req.url === '/api/me/activity/page') pageReports.push(req.method);
   if (req.url === '/api/tasks?cursor=test') {
     return res.end(
       JSON.stringify({
@@ -27,13 +29,15 @@ const api = createServer((req, res) => {
     return res.end(
       JSON.stringify({
         user: { id: 42, name: 'Проверка', mode: session },
+        providers: [],
+        activityEnabled: session === 'creator' ? true : undefined,
         profiles: { business: true, creator: true },
       }),
     );
   if (req.url.startsWith('/api/admin/') && req.url !== '/api/admin/me') privateReads.push([session, req.url]);
   if (['pending', 'staff', 'limited'].includes(session)) {
     if (req.url === '/api/me')
-      return res.end(JSON.stringify({ user: { name: 'Сотрудник', staffRole: 'admin' } }));
+      return res.end(JSON.stringify({ user: { name: 'Сотрудник', staffRole: 'admin' }, activityEnabled: true }));
     if (req.url === '/api/admin/me')
       return res.end(
         JSON.stringify({
@@ -178,6 +182,12 @@ try {
     await guestResponse.text();
   }
   assert.equal((await visit('/app/more')).status, 401);
+  for (const mode of ['creator', 'business']) {
+    const settings = await visit('/app/settings', mode);
+    assert.equal(settings.status, 200);
+    assert.equal((await settings.text()).includes('Журнал действий'), mode === 'creator');
+  }
+  assert.deepEqual(pageReports, [], 'SSR must not report page views');
   for (const [kind, session] of [
     ['tasks', 'creator'],
     ['cards', 'business'],

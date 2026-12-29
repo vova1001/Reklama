@@ -43,6 +43,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
+      - run: npm run gen:api && git diff --exit-code -- src/lib/api.gen.ts
       - run: npm run check
       - run: npm run build
       - run: npm run test:security
@@ -124,6 +125,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: { persist-credentials: false }
       - run: bash deploy/ops/backup/ci.sh
+      - run: bash deploy/ops/activity/ci.sh
 
   dependencies:
     runs-on: ubuntu-latest

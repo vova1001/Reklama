@@ -102,6 +102,16 @@ export default async function WorkspacePage() {
           </div>
           <p className="ferr" data-err="form" role="alert"></p>
         </section>
+
+        {me.activityEnabled === true && (
+          <section className="sec" aria-labelledby="activity-t">
+            <h2 id="activity-t" className="sec-h">Журнал действий</h2>
+            <p className="muted">
+              Мы записываем ваши действия в аккаунте. При просмотре страницы в журнал попадает название
+              раздела без адреса страницы и поисковых запросов.
+            </p>
+          </section>
+        )}
       </App>
     </>
   );

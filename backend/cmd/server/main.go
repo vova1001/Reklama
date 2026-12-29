@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 
+	"ohvat/backend/internal/activity"
 	"ohvat/backend/internal/config"
 	"ohvat/backend/internal/domain"
 	"ohvat/backend/internal/gateway/google"
@@ -178,6 +179,11 @@ func run(log *slog.Logger) error {
 		APILimiter: lims.api, AuthLimiter: lims.auth, UserLimiter: lims.user, UploadLimiter: lims.upload, DraftLimiter: lims.draft,
 		AdminLimiter: lims.admin, MFALimiter: lims.mfa, ComplaintLimiter: lims.complaint,
 	}
+	events := activity.New(pool)
+	if os.Getenv("DEALDO_ACTIVITY_ENABLED") == "true" {
+		opts.Activity = events
+		log.Info("Activity journal enabled")
+	}
 	if reporter := sentry.Open(ctx, cfg.Origin(), log); reporter != nil {
 		opts.Reporter = reporter
 	}
@@ -238,6 +244,7 @@ func run(log *slog.Logger) error {
 	if queue != nil {
 		g.Go(func() error { queue.Run(gctx); return nil })
 	}
+	g.Go(func() error { events.RunCleanup(gctx, log); return nil })
 	g.Go(func() error { auth.RunCleanup(gctx, 10*time.Minute); return nil })
 	g.Go(func() error { media.RunCleanup(gctx, time.Hour); return nil })
 	g.Go(func() error { tasks.RunExpiry(gctx, 5*time.Minute, log); return nil })

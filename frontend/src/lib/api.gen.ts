@@ -266,6 +266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/activity/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отметить просмотр раздела для текущего пользователя */
+        post: operations["reportPageView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/mode": {
         parameters: {
             query?: never;
@@ -1911,6 +1928,7 @@ export interface components {
             done: boolean;
         };
         Me: {
+            activityEnabled?: boolean;
             user: components["schemas"]["User"];
             providers: ("email" | "telegram" | "google")[];
             /** @description Какие профили режимов заполнены */
@@ -3272,6 +3290,52 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooMany"];
+        };
+    };
+    reportPageView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Значение из `GET /api/auth/config` (равно cookie `ohvat_csrf`) */
+                "X-CSRF-Token": components["parameters"]["CSRF"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    page: "app.feed" | "app.card" | "app.creator" | "app.notifications" | "app.page" | "app.profile" | "app.settings" | "app.task" | "app.tasks" | "app.task_edit" | "app.task_new" | "admin.dashboard" | "admin.2fa" | "admin.audit" | "admin.complaints" | "admin.complaint" | "admin.queue" | "admin.review" | "admin.settings" | "admin.users" | "admin.user";
+                };
+            };
+        };
+        responses: {
+            /** @description Просмотр записан */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Журнал выключен */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["TooMany"];
+            /** @description Журнал временно недоступен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     switchMode: {
