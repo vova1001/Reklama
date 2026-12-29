@@ -42,9 +42,9 @@
   сигнала. Таймауты: у HTTP-сервера (заголовки, чтение, запись, простой); у Google и Resend — 10 с; у SMTP — по дедлайну.
 - **Проверено:** `go test -race` и `make test` (Docker, PostgreSQL) зелёные, покрытие service+repository+transport —
   94,2%; e2e Playwright 49 пройдено, 2 пропущены по замыслу (вход по почте с кодом из журнала, ошибки, анкета, кабинет,
-  выход, 429, CSRF); `astro check` — 0 ошибок; горизонтальной прокрутки нет на 320/360. Образ Render собран и запущен
+  выход, 429, CSRF); `astro check` — 0 ошибок; горизонтальной прокрутки нет на 320/360. Образ собран и запущен
   с `APP_ENV=production`: вход по почте без ключа скрыт, Telegram виден, cookie с Secure.
-  Не проверено: настоящие окна Google и Telegram (нужен человек и ключи на Render), golangci-lint (только в CI), Lighthouse
+  Не проверено: настоящие окна Google и Telegram (нужен человек и ключи провайдеров), golangci-lint (только в CI), Lighthouse
   для новых страниц.
 
 ### Изменения по слоям (backend/internal)
@@ -87,21 +87,15 @@ cmd/server/main.go изм.  сборка слоёв, errgroup: HTTP, очере�
   `Header.astro`, `global.css`, `index.astro` (кэш private), `routes.ts`, `api.gen.ts` (изменены).
 - **Тесты:** `frontend/tests/e2e/auth.spec.ts`, `scripts/screens-auth.mjs` → `project/screens/auth-*.png` (вход, ошибки, код,
   ошибка кода, анкета бизнеса и автора, кабинет, шапка; 375/768/1440). CI: `-race`, Go 1.25.
-- **Выкладка и переезд:** `render.yaml` — полный Blueprint (все переменные с комментариями, секреты — `sync: false`,
-  `AUTH_SECRET` создаётся автоматически, строки `[ПЕРЕЕЗД]`); `.env.example` разбит по группам; `docker-compose.prod.yml` +
-  `deploy/Caddyfile` (https по DOMAIN); `deploy/README.md` — три сценария переезда; nginx Render берёт адрес посетителя
-  из True-Client-IP. Переменные Telegram и Google — ровно `TELEGRAM_BOT_TOKEN/NAME` и `GOOGLE_CLIENT_ID/SECRET`; redirect —
-  `${PUBLIC_URL}/api/auth/google/callback` = `https://ohvat-jif6.onrender.com/api/auth/google/callback`.
+- Переменные окружения перечислены в `.env.example`. Перед выпуском проверьте `PUBLIC_URL` выбранного окружения.
 
-### Ключи от заказчика
-1. **RESEND_API_KEY** — без него на Render вход по почте скрыт: в боевом режиме коды не пишутся в журнал. resend.com →
-   API Keys → Create. Пока домен не подтверждён, письма доходят только на почту владельца аккаунта Resend; для всех
-   адресов нужен свой домен (Domains → DNS-записи) и `MAIL_FROM`. Временно можно отправлять через SMTP Яндекса или Mail.ru
-   (пароль приложения), но на бесплатном Render SMTP может быть закрыт.
-2. **Telegram** — ключи уже в Render. Нужно: в @BotFather → `/setdomain` → `ohvat-jif6.onrender.com`, иначе окно входа
-   покажет «Bot domain invalid».
-3. **Google** — ключи уже в Render. Проверить: на экране согласия OAuth приложение опубликовано (или почта добавлена
-   в тестовые пользователи).
+### Настройка провайдеров входа
+
+1. Для Resend нужны `RESEND_API_KEY`, подтверждённый домен и `MAIL_FROM`. При использовании SMTP задайте
+   соответствующие параметры почтового сервера.
+2. Для виджета Telegram укажите в @BotFather через `/setdomain` домен из `PUBLIC_URL` для бота авторизации.
+3. Для Google OAuth проверьте доступ пользователей и разрешённый адрес возврата
+   `${PUBLIC_URL}/api/auth/google/callback`.
 
 ### Вопросы к заказчику
 1. Тексты условий и согласия на обработку данных: ссылки ведут на `/docs/terms` и `/docs/consent`, где пока заглушки —
@@ -112,5 +106,5 @@ cmd/server/main.go изм.  сборка слоёв, errgroup: HTTP, очере�
 1. Обязательное согласие на обработку данных перед любым способом входа (правило студии, 152-ФЗ).
 2. Способы входа на странице кабинета (Почта / Telegram / Google).
 3. Go 1.25 вместо 1.24 — из-за исправлений уязвимостей в pgx и x/text.
-4. Проверить после выкладки: адрес посетителя берётся из True-Client-IP (Cloudflare перед Render); если этого заголовка
-   нет — из X-Forwarded-For. Признак сбоя — у разных людей одновременно срабатывает лимит «20 писем в час с адреса».
+4. После выкладки проверить передачу адреса посетителя через доверенный прокси.
+   Признак сбоя — у разных людей одновременно срабатывает лимит «20 писем в час с адреса».

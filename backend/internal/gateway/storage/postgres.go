@@ -1,4 +1,4 @@
-// Package storage — хранилища файлов за интерфейсом service.BlobStore: PostgreSQL (хостинг без диска) и
+// Package storage — хранилища файлов за интерфейсом service.BlobStore: PostgreSQL и
 // S3-совместимое (Cloudflare R2, Яндекс Object Storage, MinIO). Выбор — настройкой MEDIA_STORE, без правки кода.
 package storage
 

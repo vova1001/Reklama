@@ -106,8 +106,8 @@ frontend/src/
   lib/ ui.ts, format.ts нов.; auth.ts, client.ts изм. (DELETE, CSRF для XHR)
   styles/ app.css (заново), global.css (палитра); content/app.ts (заново); icons — 19 новых Lucide
   tests/e2e/ listings.spec.ts, helpers.ts, fixtures/ нов.; app.spec.ts (заново), auth/telegram.spec.ts изм.
-окружение: deploy/nginx.conf, render/nginx.conf.template, Caddyfile (/media, 11 МБ на загрузку); docker-compose*.yml,
-  render.yaml (MEDIA_STORE=postgres, MEDIA_WORKERS=1), .env.example, CI (покрытие gateway), README,
+окружение: deploy/nginx.conf, Caddyfile (/media, 11 МБ на загрузку); docker-compose*.yml,
+  .env.example, CI (покрытие gateway), README,
   project/architecture.md, project/design/tokens.md
 ```
 

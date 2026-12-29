@@ -1,4 +1,6 @@
-# Охват
+# DealDo
+
+Разработка и выпуск на Servury идут через [dev](https://github.com/vova1001/Reklama/tree/dev). Эта ветка сохраняет раннюю версию приложения и внешнюю проверку доступности.
 
 Площадка рекламы у авторов видео с оплатой за результат. Сейчас готова главная страница и каркас всего проекта.
 
@@ -58,14 +60,10 @@ project/    бриф, ТЗ, макет, задачи (handoff/), architecture.md
 `MEDIA_STORE=s3` и `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`,
 без правки кода; уже загруженные файлы — перенести копией ключей `media/…` из таблицы `media_blobs` в корзину.
 Лимиты фото и заданий — `MEDIA_*`, `RATE_LIMIT_UPLOAD_*`, `TASKS_MAX_PER_USER`, `MODERATION_SUBMITS_PER_DAY`.
-Redis (`REDIS_URL`; локально — сервис `redis` в docker-compose, на Render — Key Value `ohvat-kv`) — лимиты и черновики
+Redis (`REDIS_URL`; локально — сервис `redis` в docker-compose) — лимиты и черновики
 форм редактора; без него — память процесса и PostgreSQL. Проверка заданий и анкет — `MODERATION_MODE`: `auto` (по умолчанию, сразу публикуются) или `manual` (ждут модератора).
 
 Подтверждение соцсетей автора: Telegram работает с ботом (`TELEGRAM_*`) — автор добавляет бота в канал или группу;
 YouTube — ключи Google + `TOKEN_ENC_KEY` (токены площадок хранятся только зашифрованно, AES-256-GCM;
 `openssl rand -base64 32`; при переезде перенести тот же ключ) и redirect URI `${PUBLIC_URL}/api/social/youtube/callback`
 в Google Cloud. Остальные площадки — «Скоро». Цифры обновляются раз в `SOCIAL_REFRESH_HOURS` (24).
-
-Бесплатный Render усыпляет сервис через 15 минут без запросов: `KEEPALIVE_URL` (= `PUBLIC_URL`) включает самопинг —
-бэкенд раз в 10 минут запрашивает `KEEPALIVE_URL/healthz` через публичный адрес (в журнал — только ошибки); пусто —
-выключено. Workflow `.github/workflows/keepalive.yml` — запасной.

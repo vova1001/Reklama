@@ -60,16 +60,15 @@
 ## Визуальная доработка и остановка выкладки
 - Мастер дополнительно упрощён: убраны kicker и постоянная строка «Осталось», короткие заголовки и подписи, единая нейтральная карточка, статичная шапка, компактные цели и режимы «За цель / По ставке». CTA отправки — только на шаге проверки.
 - Standalone Playwright (не test runner): сняты и осмотрены первый шаг и оплата на 1440 и 320 px. Исправлены мобильное выравнивание CTA, служебный шум и перекрывающаяся панель. Preview оставлен: `http://localhost:8001/app/tasks/new`.
-- Production-сборка `docker build -f deploy/render/Dockerfile -t ohvat-production-candidate .` остановлена: `cmd/server/main.go:356` — `*repository.Admin` не реализует `service.TwoFactorRepository`, отсутствует `ConfirmTOTP`. Frontend при этом собрался.
+- Сборка остановилась в `cmd/server/main.go:356`. У `*repository.Admin` отсутствует метод `ConfirmTOTP` интерфейса `service.TwoFactorRepository`. Frontend при этом собрался.
 - По прямому условию владельца выкладка остановлена: **commit/push/deploy не выполнялись**, нового commit hash нет. Текущий HEAD: `50114ce3d4740e15da8fc052690da5898100e829`. Чужие auth/2fa не откатывались и не исправлялись.
-- Настроенный боевой адрес остаётся `https://ohvat-jif6.onrender.com`, но новая версия туда не выкладывалась; проверка `/healthz` из текущего окружения завершилась network error, поэтому доступность старой версии не подтверждена.
 
 ## Публикация бизнес-задачи
 - Бизнес-навигация отделена от автора: «Обзор», «Задания», «Создать задание», «Профиль компании», «Уведомления», «Настройки». Несуществующие страницы не добавлялись; подписи автора сохранены (`Nav.astro`, `content/app.ts`).
-- Production build изолированного `HEAD + task`: `docker build -f deploy/render/Dockerfile -t ohvat-production-task .wizard-check` — успешно, без auth/2fa.
+- Сборка изолированного `HEAD + task` прошла без auth/2fa.
 - В commit включены только 29 файлов бизнес-задачи; pre-existing auth/2fa, `navigation.ts` и `.wizard-check` не включались и не откатывались.
-- Commit: `f36a88cb56306370473bd1c6a5b62cc274e8ca6a`. Push в `origin/claude/dazzling-newton-li353f` — успешен (`50114ce..f36a88c`). Render auto-deploy для этой ветки настроен в `deploy/render.md`.
-- Production: `https://ohvat-jif6.onrender.com`. После push `/healthz` дважды проверен (обычный curl и HTTP/1.1): `Recv failure: Connection was reset`. Поэтому фактическое завершение Render deploy и доступность production не подтверждены; внешнего подтверждения или новых credentials для этого запроса не требуется.
+- Commit: `f36a88cb56306370473bd1c6a5b62cc274e8ca6a`. Push в `origin/claude/dazzling-newton-li353f` — успешен (`50114ce..f36a88c`).
+- После публикации проверка `/healthz` дважды завершилась ошибкой соединения. Доступность версии не подтверждена.
 
 ## Доработка geography / goals / recommendations
 - TaskForm, профиль компании и публичная страница бизнеса получили общий `CityCombobox`: поиск по `CITIES`, свободный ввод другого города, клавиатура, мышь, тач, Escape; «Вся Россия» — в мастере отдельно. Анкета автора и её общие компоненты не менялись.
@@ -109,7 +108,7 @@
 - Карточки целей оставлены белыми на нейтральном фоне; выбор обозначен только акцентной границей. Вложенная серая плашка условий заменена divider. Порядок на desktop/mobile: цель → бюджет → способ оплаты → примеры → итог автору → ссылка/промокод.
 - Fixed показывает фактические условия и итог при достижении цели. Proportional показывает ставку за 1 000, два живых примера на 10% и 50% цели, cap бюджета и правила округления. Подписи ссылки/промокода уточнены.
 - Standalone Playwright без test runner: invalid/fixed/proportional проверены в отдельных browser contexts на 1440 и 320 px. Проверены обе ошибки после «Далее», их исчезновение после исправления, пример `100 ₽ / 1 000`, выплаты `1 000 ₽` и `5 000 ₽`, отсутствие JS-ошибок и overflow. Шесть screenshots сохранены в `.wizard-check/goal-{invalid,fixed,proportional}-{1440,320}.png` и осмотрены.
-- Production build изолированного HEAD+task: `docker build -f deploy/render/Dockerfile -t ohvat-production-task .wizard-check` — успешен. Тестовые наборы по условию не запускались. Auth/2fa и pre-existing `navigation.ts` не изменялись.
+- Сборка изолированного HEAD+task прошла успешно. Тестовые наборы по условию не запускались. Auth/2fa и pre-existing `navigation.ts` не изменялись.
 
 ## Product UI мастера и BUSINESS profile/page
 - Мастер переведён на рабочую колонку 760 px, labels 13 px, inputs 14 px / 44 px, белые surfaces, тонкие borders, компактный stepper и SaaS CTA. Тексты всех шагов сокращены. Бартер находится внутри выбранной белой карточки с конкретным placeholder и коротким hint о стоимости/доставке.
@@ -117,7 +116,7 @@
 - Submit находится в общем CTA-ряду и виден только на review. Standalone Playwright (не test runner): все 6 шагов на 1440 и 320, 12 screenshots `.wizard-check/saas-step-{1..6}-{1440,320}.png`; проверены barter, proportional, submit visibility, отсутствие JS-ошибок и overflow.
 - BUSINESS profile и page получили изолированные классы `biz-profile` / `biz-page` и ту же типографику, поля, chips, spacing и CTA; creator/auth не менялись. Тексты разделов сокращены, длинный email переносится на mobile.
 - Standalone BUSINESS на 1440/320: полный scroll, city combobox, invalid/valid ИНН, сохранение профиля, cover/logo upload + crop, описание, адрес, часы, телефон, сайт, соцсети, autosave/reload и preview. Screenshots `.wizard-check/business-{profile,page,preview}-{1440,320}.png` осмотрены.
-- Production build изолированного HEAD+task: `docker build -f deploy/render/Dockerfile -t ohvat-production-task .wizard-check` — успешен. Тестовые наборы не запускались.
+- Сборка изолированного HEAD+task прошла успешно. Тестовые наборы не запускались.
 
 ## Пакет настраиваемой оплаты, диапазонов и единого профиля
 - `TaskGoal` дополнен `rateKopecks` и `minResult`; proportional считает новые цели как `actual × rate / 1000` на BigInt/int64, с min threshold и budget cap. Старые цели используют прежний budget/target и округление. Live-строка, обзор и public используют короткие условия без формул.
