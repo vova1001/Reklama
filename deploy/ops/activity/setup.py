@@ -1,8 +1,10 @@
 """Interactive SSH pairing. No activity records are read or sent by this command."""
 from datetime import datetime, timezone
 import getpass
+import hashlib
 import hmac
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -10,6 +12,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import warnings
 
 import export
@@ -77,16 +80,19 @@ def pair(env, forum=False):
     return dict(telegram=True, recipient=recipient, telegram_user_id=uid, bot_id=bot["id"]), token
 
 
-def save(directory, config, token):
+def save(directory, config, token, *, verified_dev=False):
     export.validate_config(config, directory.name)
     if "forum" in config:
         require(token is None)
     else:
         require(token_ok(token) and int(token.split(":")[0]) == config["bot_id"])
+    if verified_dev:
+        require(directory == export.DATA / "dev" and "forum" in config)
     config_path = directory / "config.json"
     token_path = directory / "telegram.token"
     old_token = None
     if os.path.lexists(token_path):
+        require(not verified_dev)
         private(token_path)
         old_token = token_path.read_text()
     if os.path.lexists(config_path):
@@ -94,8 +100,10 @@ def save(directory, config, token):
         if export.destination(old) == export.destination(config):
             config["start"] = old["start"]
         else:
+            require(not verified_dev)
             confirm("Сменить получателя или ключ? Новые выгрузки начнутся с текущих суток UTC, включая уже записанные события этих суток.")
-    confirm("Включить журнал и ежедневную отправку с кратким перезапуском backend?")
+    if not verified_dev:
+        confirm("Включить журнал и ежедневную отправку с кратким перезапуском backend?")
     if "forum" in config:
         # Use the monitoring bot's current token. Never copy it to the activity directory.
         export.write_json(config_path, config)
@@ -124,14 +132,82 @@ def save(directory, config, token):
         raise
 
 
-def setup(env, mode="private"):
-    require(os.geteuid() == 0 and sys.stdin.isatty() and sys.stdout.isatty())
-    require(env in ("dev", "prod") and mode in ("private", "forum"))
+# Only one pending DEV setup on this VPS. The one-time proof expires on restart or after 15 minutes.
+PENDING = Path("/run/dealdo-dev-reports-pending.json")
+TREE = Path("/opt/reklama/ops/installed-tree")
+
+
+def existing_dev(directory, recipient):
+    binding, token = forum_files.settings("dev", "reports", recipient)
+    if os.path.lexists(directory / "config.json"):
+        current = export.load_config(directory)
+        if current.get("forum") != binding:
+            raise SystemExit("Другая привязка журнала DEV. Для смены ключа или адресата нужен ручной мастер.")
+    require(not os.path.lexists(directory / "telegram.token"))
+    return binding, token
+
+
+def prepare_dev(directory, recipient, request):
+    require(re.fullmatch("[0-9a-f]{32}", request))
+    binding, token = existing_dev(directory, recipient)
+    title = forum_files.check_chat(binding, token)
+    code = f"{secrets.randbelow(10**8):08d}"
+    cipher = challenge_file(recipient, code)
+    name = f"dealdo-dev-{request}.txt.age"
+    print(f"DEV → {title} → Reports. Участники увидят дату, размер и количество событий.")
+    print("Срок хранения событий на сервере 30 дней. Уведомите пользователей о сборе.")
+    require(forum_files.document(binding, name, cipher, "DealDo DEV · проверка ключа для Reports"))
+    export.write_json(PENDING, dict(request=request, created=int(time.time()), binding=binding,
+                                    tree=TREE.read_text().strip(),
+                                    proof=hashlib.sha256(code.encode()).hexdigest()))
+    print(f"Сохрани файл {name} из Reports в Загрузки. PowerShell проверит ключ автоматически.")
+
+
+def finish_dev(directory, request):
+    require(re.fullmatch("[0-9a-f]{32}", request))
+    private(PENDING)
+    state = json.loads(PENDING.read_text())
+    require(state["request"] == request)
+    PENDING.unlink()  # A single attempt per request. A failed transfer must be paired again.
+    require(0 <= int(time.time()) - state["created"] < 900 and state["tree"] == TREE.read_text().strip())
+    proof = sys.stdin.readline(12).rstrip("\r\n")
+    require(re.fullmatch("[0-9]{8}", proof))
+    require(hmac.compare_digest(state["proof"], hashlib.sha256(proof.encode()).hexdigest()))
+    binding = state["binding"]
+    recipient = binding["recipient"]
+    current, token = existing_dev(directory, recipient)
+    require(binding == current)
+    forum_files.check_chat(binding, token)
+    config = dict(telegram=True, recipient=recipient, forum=binding,
+                  start=datetime.now(timezone.utc).date().isoformat())
+    save(directory, config, None, verified_dev=True)
+
+
+def setup(env, mode="private", request=None):
+    require(os.geteuid() == 0)
+    if mode == "forum-finish":
+        require(env == "dev" and not sys.stdin.isatty() and request)
+    else:
+        require(sys.stdin.isatty() and sys.stdout.isatty())
+        if env == "prepare-dev":
+            require(request and forum_files.recipient_format(mode))
+        elif env == "check-dev":
+            require(request is None and forum_files.recipient_format(mode))
+        else:
+            require(env in ("dev", "prod") and mode in ("private", "forum") and request is None)
     warnings.simplefilter("error", getpass.GetPassWarning)
     export.DATA.mkdir(mode=0o700, exist_ok=True)
     private(export.DATA, True)
-    (export.DATA / env).mkdir(mode=0o700, exist_ok=True)
-    with export.locked(env) as directory:
+    stage = "dev" if env in ("prepare-dev", "check-dev") else env
+    (export.DATA / stage).mkdir(mode=0o700, exist_ok=True)
+    with export.locked(stage) as directory:
+        if env == "check-dev":
+            existing_dev(directory, mode)
+            return
+        if env == "prepare-dev":
+            return prepare_dev(directory, mode, request)
+        if mode == "forum-finish":
+            return finish_dev(directory, request)
         config, token = pair(env, forum=mode == "forum")
         config["start"] = datetime.now(timezone.utc).date().isoformat()
         save(directory, config, token)

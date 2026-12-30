@@ -67,3 +67,103 @@ class TelegramTests(unittest.TestCase):
             self.assertEqual(api.call_args.kwargs["chat_id"], int(CHAT))
             api.side_effect = RuntimeError("offline")
             self.assertFalse(send("backup", "test"))
+
+
+class AutoTests(unittest.TestCase):
+    def setUp(self):
+        import telegram_setup
+        import os
+        from contextlib import chdir
+        self.setup = telegram_setup
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(chdir(self.root))
+        old = os.umask(0o077)
+        self.addCleanup(os.umask, old)
+        self.dest = self.root / "staging"
+        self.dest.mkdir()
+        (self.root / "data").mkdir()
+        self.token = "123456:example"
+        self.chat = int(CHAT)
+        self.room = dict(id=self.chat, title="Team", type="supergroup", is_forum=True)
+        self.nonce = "a" * 24
+        self.enterContext(patch("telegram_setup.secrets.token_hex", return_value=self.nonce))
+        self.command = "/dealdo_" + self.nonce + "@my_demo_bot"
+        self.challenge = {"message": {"text": self.command, "chat": self.room,
+                                     "from": {"id": 29, "is_bot": False}}}
+        self.inputs = self.enterContext(patch("builtins.input", side_effect=AssertionError("unexpected question")))
+        self.getpass = self.enterContext(patch("telegram_setup.getpass", return_value=self.token))
+        self.api = self.enterContext(patch("telegram_setup.api"))
+        self.post = self.enterContext(patch("telegram_setup.post"))
+        self.enterContext(patch("telegram_setup.time.sleep"))
+        self.me = dict(id=123456, username="my_demo_bot", is_bot=True)
+        self.admin = {"status": "creator", "user": {"id": 29}}
+        self.member = {"status": "member"}
+
+    def preexisting(self):
+        for suffix, value in (("chat", CHAT), ("token", self.token), ("topics", json.dumps(IDS))):
+            Path("telegram." + suffix).write_text(value)
+        Path("data/topic-setup.json").write_text(json.dumps({f"123456:{CHAT}": IDS}))
+
+    def test_setup_no_manual_questions(self):
+        self.api.side_effect = [self.me, {"url": ""}, [], [self.challenge], self.admin, self.room,
+                                {"can_manage_topics": True},
+                                *[{"message_thread_id": n} for n in IDS.values()],
+                                {"status": "administrator"}, self.member, self.room]
+        self.setup.setup(self.dest, auto=True)
+        self.getpass.assert_called_once()
+        self.assertEqual(self.post.call_count, 9)
+        self.assertEqual(json.loads((self.dest / "telegram.topics").read_text()), IDS)
+        self.assertEqual((self.dest / "telegram.chat").read_text(), CHAT)
+        self.assertTrue(all("offset" not in c.kwargs for c in self.api.call_args_list))
+
+    def test_existing_rechecked_without_creating_topics_or_prompting(self):
+        self.preexisting()
+        self.api.side_effect = [self.me, {"url": ""}, self.room, self.member, self.room]
+        self.setup.setup(self.dest, auto=True)
+        self.getpass.assert_not_called()
+        self.assertEqual([c.args[1] for c in self.api.call_args_list],
+                         ["getMe", "getWebhookInfo", "getChat", "getChatMember", "getChat"])
+        self.assertEqual((self.dest / "telegram.token").read_text(), self.token)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_incomplete_or_conflicting_binding_rejected(self):
+        self.preexisting()
+        Path("telegram.chat").unlink()
+        with self.assertRaises(SystemExit):
+            self.setup.setup(self.dest, auto=True)
+        self.api.assert_not_called()
+        self.preexisting()
+        Path("telegram.topics").write_text(json.dumps(dict(IDS, dev=17)))
+        self.api.side_effect = [self.me, {"url": ""}, self.room]
+        with self.assertRaises(SystemExit):
+            self.setup.setup(self.dest, auto=True)
+        self.getpass.assert_not_called()
+        self.post.assert_not_called()
+        self.assertFalse(any(self.dest.iterdir()))
+
+    def test_reject_unsafe_commands_and_sender(self):
+        invalid = [dict(chat=dict(self.room, username="public")), dict(forward_origin={}),
+                   dict(legacy=True, forward_date=1), dict(sender_chat=self.room), dict(via_bot={}),
+                   {"from": {"is_bot": True, "id": 23}}, {"from": {}}]
+        for extra in invalid:
+            self.api.side_effect = [[{"message": self.challenge["message"] | extra}]]
+            with self.assertRaises((ValueError, SystemExit)):
+                self.setup.wait_group(self.token, self.command)
+        for replies in ([[self.challenge, self.challenge]], [[self.challenge], dict(self.admin, status="member")],
+                        [[self.challenge], dict(self.admin, user={"id": 42})]):
+            self.api.side_effect = replies
+            with self.assertRaises(SystemExit):
+                self.setup.wait_group(self.token, self.command)
+        self.post.assert_not_called()
+
+    def test_timeout_and_webhook(self):
+        with patch("telegram_setup.time.monotonic", side_effect=[0, 301, 0, 301]):
+            with self.assertRaises(SystemExit):
+                self.setup.wait_group(self.token, self.command)
+            with self.assertRaises(SystemExit):
+                self.setup.wait_member(self.token, self.chat, 123456)
+        self.api.side_effect = [self.me, {"url": "https://example.test/"}]
+        with self.assertRaises(SystemExit):
+            self.setup.setup(self.dest, auto=True)
+        self.post.assert_not_called()
+        self.assertFalse(any(self.dest.iterdir()))
