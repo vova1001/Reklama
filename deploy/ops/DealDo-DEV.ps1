@@ -7,7 +7,38 @@ $key = Join-Path $HOME '.ssh/dealdo-activity.key'
 
 function Get-DealDoExecutable([string] $Name) {
     Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1 -ExpandProperty Source
+        Select-Object -First 1 -ExpandProperty Path
+}
+
+function Get-DealDoAgeTools {
+    $agePath = Get-DealDoExecutable 'age'
+    $keygenPath = Get-DealDoExecutable 'age-keygen'
+    if ($agePath -and $keygenPath) {
+        return [pscustomobject]@{ Age = $agePath; Keygen = $keygenPath }
+    }
+
+    # WinGet can install for the whole machine or a single user. The new
+    # PATH may not reach this shell, and portable links may be absent.
+    $roots = @(
+        if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet' }
+        if ($env:ProgramW6432) { Join-Path $env:ProgramW6432 'WinGet' }
+        if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'WinGet' }
+    )
+    foreach ($root in ($roots | Select-Object -Unique)) {
+        $dirs = @(
+            Join-Path $root 'Links'
+            Get-ChildItem -LiteralPath (Join-Path $root 'Packages') -Filter 'FiloSottile.age_*' -Directory -ErrorAction SilentlyContinue |
+                ForEach-Object { Join-Path $_.FullName 'age' }
+        )
+        foreach ($dir in $dirs) {
+            $agePath = Join-Path $dir 'age.exe'
+            $keygenPath = Join-Path $dir 'age-keygen.exe'
+            if ((Test-Path -LiteralPath $agePath -PathType Leaf) -and
+                (Test-Path -LiteralPath $keygenPath -PathType Leaf)) {
+                return [pscustomobject]@{ Age = $agePath; Keygen = $keygenPath }
+            }
+        }
+    }
 }
 
 function Test-DealDoAgePqFlag([string] $Binary) {
@@ -21,19 +52,19 @@ $ssh = Get-DealDoExecutable 'ssh'
 if (!$ssh -or !(Test-Path -LiteralPath $sshKey -PathType Leaf)) {
     throw 'Проверь OpenSSH и ключ .ssh/servury_ed25519 на этом ПК.'
 }
-$age = Get-DealDoExecutable 'age'
-$keygen = Get-DealDoExecutable 'age-keygen'
-if (!$age -or !$keygen) {
+$ageTools = Get-DealDoAgeTools
+if (!$ageTools) {
     $winget = Get-DealDoExecutable 'winget'
     if (!$winget) { throw 'Установи age и age-keygen для Windows и повтори запуск.' }
     & $winget install --id FiloSottile.age --exact --source winget
-    if ($env:LOCALAPPDATA) {
-        $env:Path += ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Links')
+    $installCode = $LASTEXITCODE
+    $ageTools = Get-DealDoAgeTools
+    if (!$ageTools) {
+        throw "Не найдены age.exe и age-keygen.exe в PATH или папках WinGet (код $installCode). Проверь папки установки через winget --info."
     }
-    $age = Get-DealDoExecutable 'age'
-    $keygen = Get-DealDoExecutable 'age-keygen'
-    if (!$age -or !$keygen) { throw 'Проверь установку age. Открой новое окно PowerShell и повтори запуск.' }
 }
+$age = $ageTools.Age
+$keygen = $ageTools.Keygen
 if (!(Test-Path -LiteralPath $key)) {
     $options = @('-o', $key)
     if (Test-DealDoAgePqFlag $keygen) { $options = @('-pq=false') + $options }
