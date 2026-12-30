@@ -104,3 +104,50 @@ class DevAutoTests(unittest.TestCase):
             self.prepare()
         self.assertFalse(self.path.exists())
         self.assertFalse(setup.PENDING.exists())
+
+    def vps(self, *args):
+        with patch.object(setup.sys.stdin, "isatty", return_value=True), \
+                patch.object(setup.sys.stdout, "isatty", return_value=True), \
+                patch.object(setup, "os", wraps=setup.os) as setup_os, \
+                patch.object(setup.secrets, "token_hex", return_value="sample"):
+            setup_os.geteuid.return_value = 0
+            setup.setup(*args)
+
+    def test_vps_no_interactive_proof_or_pending_file(self):
+        with patch.object(setup.vps_identity, "recipient", return_value=KEY) as key, \
+                patch.object(setup.vps_identity, "verify") as verify:
+            self.vps("key-vps")
+            key.assert_called_once_with(self.directory, create=True)
+            self.vps("check-vps")
+            verify.assert_called_once_with(b"encrypted", b"sample\n")
+            self.document.assert_not_called()
+            self.assertFalse(self.path.exists())
+            self.vps("dev", "forum-vps")
+            self.assertEqual(self.document.call_args.args[:3], (BINDING, "dealdo-dev-vps-check.txt.age", b"encrypted"))
+            self.assertEqual(export.load_config(self.directory)["forum"], BINDING)
+            self.assertFalse(setup.PENDING.exists())
+            self.assertNotIn("sample", self.out.getvalue())
+            self.assertNotIn("dummy-token", self.out.getvalue())
+
+    def test_vps_rejects_prod_and_failed_decryption(self):
+        with patch.object(setup.vps_identity, "recipient", return_value=KEY) as key, \
+                patch.object(setup.vps_identity, "verify", side_effect=ValueError):
+            with self.assertRaises(ValueError):
+                self.vps("prod", "forum-vps")
+            key.assert_not_called()
+            with self.assertRaises(ValueError):
+                self.vps("dev", "forum-vps")
+            self.document.assert_not_called()
+            self.assertFalse(self.path.exists())
+
+    def test_vps_no_activation_after_failed_upload_or_changed_group(self):
+        with patch.object(setup.vps_identity, "recipient", return_value=KEY), \
+                patch.object(setup.vps_identity, "verify"):
+            self.document.return_value = False
+            with self.assertRaises(ValueError):
+                self.vps("dev", "forum-vps")
+            self.document.return_value = True
+            self.settings.side_effect = [(BINDING, "token"), (dict(BINDING, chat_id=-42), "token")]
+            with self.assertRaises(ValueError):
+                self.vps("dev", "forum-vps")
+            self.assertFalse(self.path.exists())

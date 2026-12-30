@@ -6,6 +6,8 @@ stage=${1:-}
 [[ $EUID == 0 && $stage =~ ^(dev|prod)$ ]] || exit 2
 if [[ ${2:-} == forum-finish ]]; then
   [[ $stage == dev && $# == 3 && $3 =~ ^[0-9a-f]{32}$ && ! -t 0 ]] || exit 2
+elif [[ ${2:-} == forum-vps ]]; then
+  [[ $stage == dev && $# == 2 && -t 0 && -t 1 ]] || exit 2
 elif [[ $# != 1 && ! ( $# == 2 && $2 =~ ^(disable|forum)$ ) ]]; then
   echo 'Run as root: bash /opt/reklama/ops/activity/setup.sh {dev|prod} [forum|disable]'
   exit 2

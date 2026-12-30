@@ -6,6 +6,8 @@ umask 077
 if [[ ${1:-} == --alerts-auto ]]; then
   [[ $# == 3 && -t 0 && $2 =~ ^age1[a-z0-9]{58}$ && $3 =~ ^[0-9a-f]{32}$ ]] ||
     { echo 'Запусти DealDo-DEV.ps1 с компьютера.'; exit 2; }
+elif [[ ${1:-} == --alerts-vps ]]; then
+  [[ $# == 1 && -t 0 ]] || { echo 'Запусти bash deploy/ops/install.sh --alerts-vps в SSH.'; exit 2; }
 fi
 src=$(cd "$(dirname "$0")" && pwd)
 git -C "$src" diff --quiet HEAD -- .
@@ -69,12 +71,14 @@ exec 9>&-
 echo 'OK https://grafana.dealdo.site | login techlead | private password in /opt/reklama/ops/.env'
 
 if [[ ${1:-} == --setup ]]; then bash setup.sh; fi
-if [[ ${1:-} == --alerts || ${1:-} == --alerts-auto ]]; then
+if [[ ${1:-} == --alerts || ${1:-} == --alerts-auto || ${1:-} == --alerts-vps ]]; then
   (cd "$src/../.." && bash deploy/ops/external/update-release.sh) || {
     echo 'Не обновлён обработчик отката. Проверь deploy/release.sh вручную. Базовые оповещения доступны.'
   }
   if [[ $1 == --alerts-auto ]]; then
     exec bash auto-dev.sh "$2" "$3"
+  elif [[ $1 == --alerts-vps ]]; then
+    exec bash auto-dev.sh --vps
   fi
   bash alerts-setup.sh
 fi

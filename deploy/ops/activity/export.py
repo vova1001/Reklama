@@ -1,4 +1,4 @@
-"""One private, encrypted JSONL file per completed UTC day. No decryption key on the host."""
+"""One private, encrypted JSONL file per completed UTC day. Export uses only the public key."""
 import argparse
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
