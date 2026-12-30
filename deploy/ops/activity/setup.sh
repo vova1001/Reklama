@@ -3,9 +3,10 @@
 set -euo pipefail
 umask 077
 stage=${1:-}
-mode=${2-enable}
-[[ $EUID == 0 && $stage =~ ^(dev|prod)$ && ( $# == 1 || ( $# == 2 && $mode == disable ) ) ]] ||
-  { echo 'Run as root: bash /opt/reklama/ops/activity/setup.sh {dev|prod} [disable]'; exit 2; }
+[[ $EUID == 0 && $stage =~ ^(dev|prod)$ && ( $# == 1 || ( $# == 2 && $2 =~ ^(disable|forum)$ ) ) ]] ||
+  { echo 'Run as root: bash /opt/reklama/ops/activity/setup.sh {dev|prod} [forum|disable]'; exit 2; }
+mode=enable
+if [[ ${2:-} == disable ]]; then mode=disable; fi
 root=/opt/reklama
 units=/etc/systemd/system
 here="$root/ops/activity"
@@ -55,7 +56,7 @@ SQL
 if [[ $mode == enable ]]; then
   command -v age >/dev/null || { echo 'Install age first: apt-get install -y age'; exit 1; }
   check_release
-  python3 -B "$here/setup.py" "$stage"
+  python3 -B "$here/setup.py" "$@"
 fi
 
 exec 9>"$root/release.lock"

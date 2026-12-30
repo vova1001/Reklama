@@ -62,3 +62,39 @@ for day, expected in [("2026-02-27", 1), ("2026-02-28", 1002)]:
         assert [row["id"] for row in events] == list(range(1, 1003))
         assert events[0]["object_id"] is None and events[-1]["object_id"] == 8
 PY
+
+# Same disposable DB and real age key, with the network boundary replaced.
+timeout 120 python3 -B - "$tmp" "$prefix" <<'PY'
+from datetime import datetime, timezone
+import gzip
+import json
+from pathlib import Path
+import subprocess
+import sys
+from unittest.mock import patch
+
+import export
+import forum_files
+
+work = Path(sys.argv[1])
+export.DATA = work / "test_forum"
+folder = export.DATA / "dev"
+folder.mkdir(mode=0o700, parents=True)
+key = work / "identity"
+recipient = subprocess.check_output(["age-keygen", "-y", key], text=True).strip()
+binding = dict(env="dev", recipient=recipient, topic="reports", bot_id=1234567,
+               chat_id=-10012345, thread_id=8)
+export.write_json(folder / "config.json", dict(start="2026-02-28", recipient=recipient,
+                                               telegram=True, forum=binding))
+now = datetime(2026, 3, 1, 0, 20, tzinfo=timezone.utc)
+with patch.object(forum_files, "document", return_value=True) as deliver:
+    assert export.run("dev", prefix=sys.argv[2], now=now)
+    assert export.run("dev", prefix=sys.argv[2], now=now)
+    deliver.assert_called_once()
+    dest, name, data, caption = deliver.call_args.args
+    assert name == "activity-dev-2026-02-28.jsonl.gz.age" and dest == binding
+    assert data.startswith(forum_files.HEADER) and "1002" in caption
+    packed = subprocess.check_output(["age", "-d", "-i", key], input=data)
+    rows = [json.loads(row) for row in gzip.decompress(packed).splitlines()]
+    assert len(rows) == 1002 and not any("never_export" in row for row in rows)
+PY

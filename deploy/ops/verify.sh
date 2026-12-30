@@ -24,6 +24,25 @@ for env in dev prod; do
   if [[ -s /opt/reklama/$env/.sentry-dsn ]]; then echo "$env Sentry DSN: installed"; else echo "$env Sentry: OFF"; fi
   if systemctl is-active --quiet "dealdo-activity@$env.timer"; then
     echo "$env activity export timer: active"
+    python3 -B - "$env" <<'PYTHON'
+import sys
+sys.path.insert(0, "activity")
+import export
+import forum_files
+stage = sys.argv[1]
+try:
+    config = export.load_config(export.DATA / stage)
+    if "forum" in config:
+        bound = config["forum"]
+        current, token = forum_files.settings(stage, "reports", config["recipient"])
+        forum_files.require(current == bound)
+        forum_files.check_chat(current, token)
+        print(f"{stage} activity destination: Reports (encrypted)")
+    else:
+        print(f"{stage} activity destination:", "private" if config["telegram"] else "local")
+except Exception:
+    sys.exit(f"{stage} activity destination check failed. Verify the configured group, bot and topic.")
+PYTHON
     if systemctl is-failed --quiet "dealdo-activity@$env.service"; then echo "$env last export failed"; exit 1; fi
   else
     echo "$env activity export timer: OFF"

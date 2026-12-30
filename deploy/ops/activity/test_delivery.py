@@ -13,6 +13,7 @@ TOKEN = "1234567:not-a-real-bot-token"
 CIPHER = b"age-encryption.org/v1\n" + b"x" * 250
 KEY = "age1" + "a" * 58
 CHAT = 123456
+FORUM = dict(recipient=KEY, bot_id=1234567, chat_id=-1001234567890, thread_id=27, topic="reports", env="dev")
 
 
 def dm(uid=CHAT, **fields):
@@ -95,6 +96,49 @@ class TestDelivery(unittest.TestCase):
         with self.assertRaises(OSError):
             setup.save(self.folder, self.config, TOKEN + "new")
         self.assertEqual(private_token.read_text(), TOKEN)
+
+    def test_forum_pairing_uses_existing_bot_with_no_extra_token(self):
+        self.enterContext(patch.object(setup, "confirm"))
+        with patch.object(setup.forum_files, "pair", return_value=FORUM) as pair:
+            config, token = setup.pair("dev", forum=True)
+            pair.assert_called_once_with("dev", "reports")
+        self.assertIsNone(token)
+        config["start"] = "2026-03-01"
+        setup.save(self.folder, config, token)
+        self.assertFalse((self.folder / "telegram.token").exists())
+        self.assertEqual(export.load_config(self.folder), dict(telegram=True, recipient=KEY,
+                                                            start="2026-03-01", forum=FORUM))
+        day = "2026-03-01"
+        path = self.folder / day / f"activity-dev-{day}.jsonl.gz.age"
+        path.parent.mkdir(mode=0o700)
+        path.write_bytes(CIPHER)
+        path.chmod(0o600)
+        with patch.object(delivery.forum_files, "send_archive", return_value=True) as send:
+            self.assertTrue(delivery.deliver("dev", path, day, 2))
+            send.assert_called_once_with(FORUM, path, f"DealDo · DEV · журнал за {day} UTC · 2 событий · age")
+            with patch.object(export, "MAX_UPLOAD", 1), self.assertRaises(ValueError):
+                delivery.deliver("dev", path, day, 2)
+            send.assert_called_once()
+        self.connect.assert_not_called()
+
+    def test_forum_change_never_mixes_credentials_or_targets(self):
+        self.enterContext(patch.object(setup, "confirm"))
+        setup.save(self.folder, self.config, TOKEN)
+        token_path = self.folder / "telegram.token"
+        config = dict(telegram=True, start="2026-04-02", recipient=KEY, forum=FORUM)
+        for update in (dict(telegram=False), dict(telegram_user_id=CHAT), dict(bot_id=1234567),
+                       dict(recipient="age1" + "b" * 58), dict(forum=FORUM | dict(env="prod")),
+                       dict(forum=FORUM | dict(topic="backup"))):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                setup.save(self.folder, config | update, None)
+        with patch.object(export, "write_json", side_effect=OSError()), self.assertRaises(OSError):
+            setup.save(self.folder, config, None)
+        self.assertEqual(token_path.read_text(), TOKEN)
+        self.assertEqual(export.load_config(self.folder), self.config)
+        setup.save(self.folder, config, None)
+        self.assertFalse(token_path.exists())
+        self.assertEqual(export.load_config(self.folder)["start"], "2026-04-02")
+        self.connect.assert_not_called()
 
     def test_deliver_checks_environment_and_telegram_result(self):
         self.enterContext(patch.object(setup, "confirm"))

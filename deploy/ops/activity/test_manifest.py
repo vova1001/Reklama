@@ -71,7 +71,10 @@ class SetupTests(unittest.TestCase):
         self.script.write_text(script.replace("root=/opt/reklama", f"root={root}")
                                .replace("units=/etc/systemd/system", f"units={root}/units")
                                .replace("$EUID == 0", f"$EUID == {os.geteuid()}"))
-        (here / "setup.py").write_text("import os, sys\nsys.exit(int(os.environ['FAIL']=='wizard'))\n")
+        (here / "setup.py").write_text(
+            "import os, sys, pathlib\n"
+            "pathlib.Path(os.environ['TEST'], 'wizard').write_text(' '.join(sys.argv[1:]))\n"
+            "sys.exit(int(os.environ['FAIL']=='wizard'))\n")
         for cmd in ("docker", "age", "curl", "systemctl"):
             (root / cmd).write_text(STUB)
             (root / cmd).chmod(0o700)
@@ -119,6 +122,14 @@ class SetupTests(unittest.TestCase):
         self.invoke("prod", "disable")
         (self.root / "prod/current").unlink()
         self.assertEqual(self.invoke("prod", ok=False), self.before)
+
+    def test_forum_must_be_explicit_and_runs_the_same_release_checks(self):
+        for env in ("dev", "prod"):
+            self.assertEqual(self.invoke(env, "unknown", ok=False), self.before)
+            self.assertEqual(self.invoke(env, "forum", fail="schema", ok=False), self.before)
+            self.assertEqual(self.invoke(env, "forum"), manifest.render(self.before, True))
+            self.assertEqual((self.root / "wizard").read_text(), f"{env} forum")
+            self.assertEqual(self.invoke(env, "disable"), self.before)
 
     def test_preflight_refusal_and_rollback(self):
         for fail in ("schema", "wizard", "health", "unsupported", "timer"):
