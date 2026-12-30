@@ -8,10 +8,13 @@ flock -n 8 || { echo 'Другая настройка уже запущена'; 
 tmp=$(mktemp -d .notify.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/prev"
-if [[ ${1:-} == --forum ]]; then
-  python3 -B telegram_setup.py "$tmp"
-  [[ -s $tmp/telegram.topics ]] || exit 0
-else
+if [[ $# == 1 && ( $1 == --forum || $1 == --forum-auto ) ]]; then
+  python3 -B telegram_setup.py "$tmp" "$1"
+  if [[ ! -s $tmp/telegram.topics ]]; then
+    [[ $1 == --forum ]] && exit 0
+    exit 1
+  fi
+elif [[ $# == 0 ]]; then
   read -rsp 'Telegram bot token: ' token
   echo
   read -rp 'Telegram numeric chat id: ' chat
@@ -24,6 +27,9 @@ else
   printf '%s' "$token" > "$tmp/telegram.token"
   unset token
   printf '%s' "$chat" > "$tmp/telegram.chat"
+else
+  echo 'Usage: telegram.sh [--forum|--forum-auto]' >&2
+  exit 2
 fi
 exec 9>/opt/reklama/release.lock
 flock -w 600 9

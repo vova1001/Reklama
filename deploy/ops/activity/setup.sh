@@ -3,8 +3,13 @@
 set -euo pipefail
 umask 077
 stage=${1:-}
-[[ $EUID == 0 && $stage =~ ^(dev|prod)$ && ( $# == 1 || ( $# == 2 && $2 =~ ^(disable|forum)$ ) ) ]] ||
-  { echo 'Run as root: bash /opt/reklama/ops/activity/setup.sh {dev|prod} [forum|disable]'; exit 2; }
+[[ $EUID == 0 && $stage =~ ^(dev|prod)$ ]] || exit 2
+if [[ ${2:-} == forum-finish ]]; then
+  [[ $stage == dev && $# == 3 && $3 =~ ^[0-9a-f]{32}$ && ! -t 0 ]] || exit 2
+elif [[ $# != 1 && ! ( $# == 2 && $2 =~ ^(disable|forum)$ ) ]]; then
+  echo 'Run as root: bash /opt/reklama/ops/activity/setup.sh {dev|prod} [forum|disable]'
+  exit 2
+fi
 mode=enable
 if [[ ${2:-} == disable ]]; then mode=disable; fi
 root=/opt/reklama
