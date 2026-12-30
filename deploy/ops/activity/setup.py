@@ -16,6 +16,7 @@ import time
 import warnings
 
 import export
+import vps_identity
 from delivery import token_ok, upload
 from export import forum_files, private, require
 from telegram_send import api
@@ -147,6 +148,30 @@ def existing_dev(directory, recipient):
     return binding, token
 
 
+def vps_reports(directory, *, activate):
+    """Verify local decryption first. Send only a synthetic attachment on first setup."""
+    recipient = vps_identity.recipient(directory)
+    binding, token = existing_dev(directory, recipient)
+    title = forum_files.check_chat(binding, token)
+    challenge = secrets.token_hex(24)
+    cipher = challenge_file(recipient, challenge)
+    vps_identity.verify(cipher, (challenge + "\n").encode())
+    if not activate:
+        print("DEV · ключ журнала на VPS и закрытая группа проверены.")
+        return
+    print(f"DEV → {title} → Reports. Участники увидят дату, размер и количество событий.")
+    require(forum_files.document(binding, "dealdo-dev-vps-check.txt.age", cipher,
+                                 "DealDo DEV · проверка доставки с VPS. Тест без данных пользователей."))
+    # Fail closed if settings were changed while the upload was in flight.
+    current, current_token = existing_dev(directory, vps_identity.recipient(directory))
+    require(binding == current and token == current_token)
+    forum_files.check_chat(current, current_token)
+    config = dict(telegram=True, recipient=recipient, forum=binding,
+                  start=datetime.now(timezone.utc).date().isoformat())
+    save(directory, config, None, verified_dev=True)
+    print("DEV · Telegram принял тестовый файл в Reports. Скачивать его не нужно.")
+
+
 def prepare_dev(directory, recipient, request):
     require(re.fullmatch("[0-9a-f]{32}", request))
     binding, token = existing_dev(directory, recipient)
@@ -193,14 +218,24 @@ def setup(env, mode="private", request=None):
             require(request and forum_files.recipient_format(mode))
         elif env == "check-dev":
             require(request is None and forum_files.recipient_format(mode))
+        elif env in ("key-vps", "check-vps"):
+            require(mode == "private" and request is None)
+        elif mode == "forum-vps":
+            require(env == "dev" and request is None)
         else:
             require(env in ("dev", "prod") and mode in ("private", "forum") and request is None)
     warnings.simplefilter("error", getpass.GetPassWarning)
     export.DATA.mkdir(mode=0o700, exist_ok=True)
     private(export.DATA, True)
-    stage = "dev" if env in ("prepare-dev", "check-dev") else env
+    stage = "dev" if env in ("prepare-dev", "check-dev", "key-vps", "check-vps") else env
     (export.DATA / stage).mkdir(mode=0o700, exist_ok=True)
     with export.locked(stage) as directory:
+        if env == "key-vps":
+            vps_identity.recipient(directory, create=True)
+            print("DEV · ключ журнала хранится на VPS. Доступ только у root.")
+            return
+        if env == "check-vps" or mode == "forum-vps":
+            return vps_reports(directory, activate=(mode == "forum-vps"))
         if env == "check-dev":
             existing_dev(directory, mode)
             return

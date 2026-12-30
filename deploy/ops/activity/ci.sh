@@ -7,6 +7,7 @@ python3 -B -m unittest discover
 [[ ${GITHUB_ACTIONS:-} == true && ! -e /opt/reklama ]] || exit 1
 sudo timeout 120 apt-get update -qq
 sudo timeout 90 apt-get install -y --no-install-recommends age
+python3 -B -m unittest -v test_vps_identity
 tmp=$(mktemp -d)
 prefix="dealdo-test-activity-$RANDOM-$$"
 db="$prefix-dev-db-1"
