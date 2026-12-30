@@ -133,6 +133,27 @@ class TestExport(unittest.TestCase):
         self.assertFalse(export.run("dev", now=NOW))
         self.deliver.assert_not_called()
 
+    def test_pending_forum_export_never_changes_target(self):
+        forum = dict(env="dev", recipient=self.settings["recipient"], topic="reports", bot_id=1234567,
+                     chat_id=-1001234567890, thread_id=42)
+        self.configure(telegram=True, forum=forum)
+        self.deliver.side_effect = [False, True]
+        self.assertFalse(export.run("dev", now=NOW))
+        for update in (dict(chat_id=-1001234567891), dict(thread_id=77), dict(bot_id=7654321),
+                       dict(recipient="age1" + "b" * 58)):
+            binding = forum | update
+            self.configure(forum=binding, recipient=binding["recipient"])
+            self.assertTrue(export.run("dev", now=NOW))
+        del self.settings["forum"]
+        self.configure(telegram_user_id=42, bot_id=1234567, recipient=forum["recipient"])
+        self.assertTrue(export.run("dev", now=NOW))
+        self.assertEqual(self.deliver.call_count, 1)
+        del self.settings["telegram_user_id"], self.settings["bot_id"]
+        self.configure(forum=forum)
+        self.assertTrue(export.run("dev", now=NOW))
+        self.assertEqual(self.deliver.call_count, 2)
+        self.assertTrue(json.loads(self.meta.read_text())["sent"])
+
     def test_catchup_cap_and_expiry_measured_from_export(self):
         self.configure(start="2021-01-01")
         self.assertTrue(export.run("dev", now=NOW))

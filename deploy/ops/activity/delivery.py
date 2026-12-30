@@ -1,15 +1,11 @@
-"""Send only the encrypted artifact to its explicitly paired private Telegram chat."""
+"""Send only the encrypted artifact to its explicitly paired chat or forum topic."""
 import http.client
 import json
-from pathlib import Path
 import re
 import secrets
-import sys
 
 import export
-from export import private, require
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from export import forum_files, private, require
 from telegram_send import token_ok
 
 
@@ -52,11 +48,14 @@ def deliver(env, archive_path, day, count):
     require(archive_path == base / day / f"activity-{env}-{day}.jsonl.gz.age")
     config = export.load_config(base)
     require(config["telegram"])
+    info = private(archive_path)
+    require(0 < info.st_size <= export.MAX_UPLOAD)
+    caption = f"DealDo · {env.upper()} · журнал за {day} UTC · {count} событий · age"
+    if "forum" in config:
+        return forum_files.send_archive(config["forum"], archive_path, caption)
     file = base / "telegram.token"
     private(file)
     token = file.read_text().strip()
     require(token_ok(token) and int(token.split(":")[0]) == config["bot_id"])
-    info = private(archive_path)
     with archive_path.open("rb") as stream:
-        return upload(token, config["telegram_user_id"], stream, info.st_size, archive_path.name,
-                      f"DealDo · {env.upper()} · журнал за {day} UTC · {count} событий · age")
+        return upload(token, config["telegram_user_id"], stream, info.st_size, archive_path.name, caption)

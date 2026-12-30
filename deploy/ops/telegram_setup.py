@@ -49,7 +49,7 @@ def provision(token, chat, bot, state, path):
 def setup(dest):
     with warnings.catch_warnings():
         warnings.simplefilter("error", GetPassWarning)
-        token = getpass("Токен нового бота оповещений от @BotFather (скрыт): ").strip()
+        token = getpass("Токен бота мониторинга DealDo от @BotFather (скрыт): ").strip()
     if not token_ok(token):
         raise SystemExit("Проверь формат токена")
     me = api(token, "getMe")

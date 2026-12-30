@@ -14,12 +14,15 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import forum_files
+
 DATA = Path("/opt/reklama/ops/data/activity")
 ENV = dict(PATH="/usr/bin:/bin", HOME="/nonexistent", GOMAXPROCS="2")
 DAY = timedelta(days=1)
 WINDOW = 30 * DAY
 RETAIN = 7 * DAY
-MAX_UPLOAD = 45 * 1024**2
+MAX_UPLOAD = forum_files.MAX_BYTES
 FORMAT = "dealdo-activity-v1"
 
 
@@ -78,22 +81,37 @@ def parse_day(value):
     return day
 
 
+def validate_config(config, env):
+    require(forum_files.recipient_format(config["recipient"]))
+    parse_day(config["start"])
+    require(type(config["telegram"]) is bool)
+    if "forum" in config:
+        require(config["telegram"] and "telegram_user_id" not in config and "bot_id" not in config)
+        forum_files.validate(config["forum"], env, "reports")
+        require(config["recipient"] == config["forum"]["recipient"])
+    else:
+        for field in ("telegram_user_id", "bot_id"):
+            if config["telegram"] or field in config:
+                require(type(config[field]) is int and config[field] > 0)
+
+
 def load_config(directory):
     path = directory / "config.json"
     private(path)
     config = json.loads(path.read_text())
-    require(re.fullmatch("age1[0-9a-z]{58}", config["recipient"]))
-    parse_day(config["start"])
-    require(type(config["telegram"]) is bool)
-    for field in ("telegram_user_id", "bot_id"):
-        if config["telegram"] or field in config:
-            require(type(config[field]) is int and config[field] > 0)
+    validate_config(config, directory.name)
     return config
 
 
 def destination(config):
     if config["telegram"]:
-        target = [config["recipient"], config["telegram_user_id"], config["bot_id"]]
+        if "forum" in config:
+            forum = config["forum"]
+            target = ["activity", forum["env"], forum["topic"], forum["chat_id"], forum["thread_id"],
+                      forum["bot_id"], config["recipient"]]
+        else:
+            # Keep the original private-chat hash so pending direct deliveries can resume.
+            target = [config["recipient"], config["telegram_user_id"], config["bot_id"]]
         return hashlib.sha256(json.dumps(target).encode()).hexdigest()
     return None
 

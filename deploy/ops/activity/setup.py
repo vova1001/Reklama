@@ -14,7 +14,7 @@ import warnings
 
 import export
 from delivery import token_ok, upload
-from export import private, require
+from export import forum_files, private, require
 from telegram_send import api
 
 
@@ -40,15 +40,19 @@ def confirm(prompt):
 
 
 def challenge_file(recipient, code):
-    require(re.fullmatch(r"age1[0-9a-z]{58}", recipient))
+    require(forum_files.recipient_format(recipient))
     result = subprocess.run(["age", "-r", recipient], input=(code + "\n").encode(),
                             capture_output=True, timeout=15, check=True, env=export.ENV)
     require(result.stdout.startswith(b"age-encryption.org/v1\n"))
     return result.stdout
 
 
-def pair(env):
+def pair(env, forum=False):
     print(f"{env.upper()} · журнал на 30 дней. ID, разделы, операции, результат и время.")
+    if forum:
+        print("Уведомите пользователей о сборе. В Reports будут видны дата, число событий и размер архива.")
+        binding = forum_files.pair(env, "reports")
+        return dict(telegram=True, recipient=binding["recipient"], forum=binding), None
     print("Ежедневный архив за предыдущие сутки UTC будет приходить в личный чат.")
     print("Уведомите пользователей о сборе. Используйте отдельного бота без webhook и других обработчиков.")
     recipient = input("Только открытый ключ с ПК (age1…): ").strip()
@@ -74,7 +78,11 @@ def pair(env):
 
 
 def save(directory, config, token):
-    require(token_ok(token) and int(token.split(":")[0]) == config["bot_id"])
+    export.validate_config(config, directory.name)
+    if "forum" in config:
+        require(token is None)
+    else:
+        require(token_ok(token) and int(token.split(":")[0]) == config["bot_id"])
     config_path = directory / "config.json"
     token_path = directory / "telegram.token"
     old_token = None
@@ -88,6 +96,12 @@ def save(directory, config, token):
         else:
             confirm("Сменить получателя или ключ? Новые выгрузки начнутся с текущих суток UTC, включая уже записанные события этих суток.")
     confirm("Включить журнал и ежедневную отправку с кратким перезапуском backend?")
+    if "forum" in config:
+        # Use the monitoring bot's current token. Never copy it to the activity directory.
+        export.write_json(config_path, config)
+        if old_token is not None:
+            token_path.unlink()
+        return
 
     def write_secret(value):
         with tempfile.NamedTemporaryFile("w", dir=directory, delete=False) as out:
@@ -110,15 +124,15 @@ def save(directory, config, token):
         raise
 
 
-def setup(env):
+def setup(env, mode="private"):
     require(os.geteuid() == 0 and sys.stdin.isatty() and sys.stdout.isatty())
-    require(env in ("dev", "prod"))
+    require(env in ("dev", "prod") and mode in ("private", "forum"))
     warnings.simplefilter("error", getpass.GetPassWarning)
     export.DATA.mkdir(mode=0o700, exist_ok=True)
     private(export.DATA, True)
     (export.DATA / env).mkdir(mode=0o700, exist_ok=True)
     with export.locked(env) as directory:
-        config, token = pair(env)
+        config, token = pair(env, forum=mode == "forum")
         config["start"] = datetime.now(timezone.utc).date().isoformat()
         save(directory, config, token)
 
@@ -126,6 +140,6 @@ def setup(env):
 if __name__ == "__main__":
     os.umask(0o077)
     try:
-        setup(sys.argv[1])
+        setup(*sys.argv[1:])
     except (Exception, KeyboardInterrupt) as exc:
-        sys.exit(f"Настройка прервана ({type(exc).__name__}). Проверьте ключ, бота, личный чат и код.")
+        sys.exit(f"Настройка прервана ({type(exc).__name__}). Проверьте ключ, бота, получателя и код.")

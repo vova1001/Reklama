@@ -7,7 +7,7 @@ for file in *.sh backup/*.sh activity/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
-python3 -B -m unittest test_telegram test_report test_sentry_issues
+python3 -B -m unittest test_telegram test_report test_sentry_issues test_forum_files
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
 python3 build.py
 git diff --exit-code -- dashboards
@@ -70,6 +70,8 @@ for item in "dev env=dev severity=critical" "critical env=prod severity=critical
   read -ra labels <<< "$item"
   docker compose exec -T alertmanager amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --verify.receivers="${labels[0]}" "${labels[@]:1}"
 done
+# The disposable runtime still has its initial empty receiver. No reload or Telegram credentials.
+bash test-alert.sh
 cp "$tmp/alerts/test.yml" alerts/alertmanager.yml
 docker compose exec -T prometheus sh -c 'cat > /tmp/test-rules.yml && promtool test rules /tmp/test-rules.yml' < test-rules.yml
 python3 sample.py
