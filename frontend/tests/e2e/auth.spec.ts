@@ -101,12 +101,16 @@ test('регистрация блогера по почте и переход к
   await expect(creator).toBeEnabled();
   expect(switches).toEqual([]);
   await creator.click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  const error = page.getByRole('main').getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect(error).toHaveText('Ошибка сервера. Попробуйте позже.');
   await expect(page).toHaveURL('/register/creator');
   expect(switches).toEqual(['creator']);
   await creator.click();
   await expect(page).toHaveURL('/app/card');
   await expect(page.locator('[data-editor="card"]')).toBeVisible();
+  await page.goto('/register/creator');
+  await expect(page).toHaveURL('/app/card');
 
   await page.goto('/register/business');
   const business = page.getByRole('button', { name: 'Перейти в режим бренда' });

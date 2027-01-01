@@ -19,7 +19,10 @@
 .au[data-theme='dark'] .au-mark img { filter: invert(1); }
 .au .btn.b-d { white-space: normal; padding-block: 12px; }
 .au .btn.b-d:hover { background: color-mix(in srgb, var(--accent) 90%, var(--ink)); }
-.au .au-mark:focus-visible, .au :focus-visible { outline-color: var(--accent); }
+.au :focus-visible { outline-color: var(--accent); }
+@media (max-width: 360px) {
+  .au .ways .btn { padding-inline: 12px; font-size: 16px; }
+}
 @media (min-width: 768px) { .au { justify-content: center; padding: 56px 24px 80px; } }
 .au-mark { display: inline-flex; color: var(--color-ink); border-radius: 999px; margin-bottom: 24px; }
 .au-card {
