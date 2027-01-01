@@ -5,16 +5,17 @@ umask 077
 cd /opt/reklama/ops
 exec 8>data/telegram.lock
 flock -n 8 || { echo 'Другая настройка уже запущена'; exit 1; }
-# Use the same Docker hostname and network path as prom.yml, never a container IP.
+# Probe /-/ready with the Go resolver used by Prometheus. BusyBox wget may fail
+# on short service names even when the scrape and Docker DNS are both healthy.
 check_delivery_path() {
   local attempt
   for attempt in 1 2 3 4; do
-    if docker compose exec -T prometheus wget -T 4 -qO- http://alertmanager:9093/-/ready > /dev/null 2>"$tmp/probe"; then
+    if docker compose exec -T prometheus promtool check ready --url=http://alertmanager:9093 >"$tmp/probe" 2>&1; then
       return 0
     fi
     if [[ $attempt != 4 ]]; then sleep 2; fi
   done
-  echo 'Prometheus не видит alertmanager:9093. Проверьте DNS и сеть metrics. Номера тем сохранены отдельно.' >&2
+  echo 'Alertmanager не прошёл проверку готовности из Prometheus. Номера созданных тем сохранены отдельно.' >&2
   cat "$tmp/probe" >&2
   return 1
 }

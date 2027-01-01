@@ -105,20 +105,19 @@
 
 ## Повторная проверка
 
-При ошибке `bad address` проверьте связь из контейнера Prometheus.
-Выполните на VPS из `/opt/reklama/ops` следующие команды.
+При ошибке `bad address` у встроенного в образ `wget` проверьте отдельно
+готовность Alertmanager и сбор метрик самим Prometheus.
 
 ```bash
-docker compose exec -T prometheus wget -T 4 -qO- http://alertmanager:9093/-/ready
-docker compose exec -T prometheus wget -T 4 -qO- http://loki:3100/ready
+cd /opt/reklama/ops
+docker compose exec -T prometheus promtool check ready --url=http://alertmanager:9093
 docker compose exec -T prometheus promtool query instant http://127.0.0.1:9090 'up{job="shared"}'
 ```
 
-Если оба имени недоступны, проверьте DNS и сеть metrics у Prometheus.
-Для пересоздания только контейнера Prometheus с сохранением тома выполните
-`docker compose up -d --no-deps --force-recreate prometheus`.
-Это кратковременно прервёт сбор метрик. Повторите проверки через 30 секунд.
-Ожидаются ответы OK и ready, а также пять целей со значением 1.
+Ожидаются `SUCCESS: OK` и пять целей со значением 1. В этом случае не меняйте DNS
+и не пересоздавайте контейнеры. Мастер проверяет тот же адрес через `promtool`.
+При реальном сбое проверьте ошибку `promtool` и статус конкретной цели.
+Доступность по IP недостаточна для продолжения, поскольку оповещения идут по имени.
 Сохраните файл `data/topic-setup.json` на месте. После восстановления связи
 запустите `bash auto-dev.sh --vps` с тем же ботом и той же группой.
 Если установщик откатил настройки, потребуется повторная привязка.

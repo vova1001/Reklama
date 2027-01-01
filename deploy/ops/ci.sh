@@ -77,13 +77,26 @@ sed -i '/^      - bot_token_file:/a\        api_url: http://127.0.0.1:1' alerts/
 test "$(grep -c 'api_url: http://127.0.0.1:1$' alerts/alertmanager.yml)" = 6
 reload_fixture() {
   docker compose exec -T alertmanager wget -T 10 -qO- --post-data='' http://127.0.0.1:9093/-/reload >/dev/null
-  docker compose exec -T prometheus wget -T 4 -qO- http://alertmanager:9093/-/ready >/dev/null
+  docker compose exec -T prometheus promtool check ready --url=http://alertmanager:9093
   docker compose exec -T alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 config show | grep -F "name: $1" >/dev/null
 }
 docker compose exec -T alertmanager sh -ec 'test -r /etc/alertmanager/token && test -s /etc/alertmanager/token'
 reload_fixture dev
 cp "$tmp/alerts/test.yml" alerts/alertmanager.yml
 reload_fixture team
+# Reproduce the VPS resolver settings in a disposable client on the same
+# internal network. Never modify the runner's or running services' resolv.conf.
+printf '%s\n' 'nameserver 127.0.0.11' 'search .' 'options edns0 trust-ad ndots:0' > "$tmp/test-resolv.conf"
+docker compose run --rm --no-deps -T --entrypoint sh \
+  -v "$tmp/test-resolv.conf:/etc/resolv.conf:ro" prometheus -ec '
+  grep -Fxq "search ." /etc/resolv.conf
+  if wget -T 4 -qO- http://alertmanager:9093/-/ready >/dev/null; then
+    echo "BusyBox resolved the short service name"
+  else
+    echo "BusyBox could not reach Alertmanager. Checking with promtool."
+  fi
+  promtool check ready --url=http://alertmanager:9093
+  if promtool check ready --url=http://alertmanager:9093/absent; then exit 1; fi'
 bash test-alert.sh
 docker compose exec -T prometheus sh -c 'cat > /tmp/test-rules.yml && promtool test rules /tmp/test-rules.yml' < test-rules.yml
 python3 sample.py

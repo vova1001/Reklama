@@ -43,7 +43,7 @@ state=old
 if grep -qs '^new-' alerts/token; then state=new; fi
 echo "$state $*" >> calls
 case "$*" in
-  *'prometheus wget '*'http://alertmanager:9093/-/ready'*)
+  'compose exec -T prometheus promtool check ready --url=http://alertmanager:9093')
     if [[ $FAIL == second ]] && grep -qx provision calls; then exit 1; fi
     [[ $FAIL != dns && ( $FAIL != probe || $state != new ) ]] ;;
   *'alertmanager '*'http://127.0.0.1:9093/-/reload'*)
@@ -64,6 +64,7 @@ esac
             os.close(slave)
         calls = (root / "calls").read_text()
         self.assertNotIn("restart", calls)
+        self.assertNotIn("prometheus wget", calls)
         self.assertNotIn("new-telegram.token", proc.stdout)
         self.assertEqual(proc.returncode == 0, not fail, proc.stdout + calls)
         self.assertEqual((root / "data/topic-setup.json").read_text(),
@@ -77,20 +78,20 @@ esac
 
     def test_hot_reload(self):
         calls = self.invoke(previous=False)
-        steps = ["prometheus wget", "provision", "prometheus wget", "amtool check-config", "/etc/alertmanager/token",
-                 "http://127.0.0.1:9093/-/reload", "prometheus wget"]
+        steps = ["prometheus promtool check ready", "provision", "prometheus promtool check ready", "amtool check-config", "/etc/alertmanager/token",
+                 "http://127.0.0.1:9093/-/reload", "prometheus promtool check ready"]
         for step in steps:
             self.assertIn(step, calls)
             calls = calls.split(step, 1)[1]
 
     def test_dns_failure_prevents_provisioning(self):
         calls = self.invoke("dns")
-        self.assertEqual(calls.count("prometheus wget"), 4)
+        self.assertEqual(calls.count("prometheus promtool check ready"), 4)
         self.assertNotIn("provision", calls)
 
     def test_dns_fails_after_provisioning_before_apply(self):
         calls = self.invoke("second")
-        self.assertEqual(calls.count("prometheus wget"), 5)
+        self.assertEqual(calls.count("prometheus promtool check ready"), 5)
         self.assertNotIn("amtool", calls)
         self.assertNotIn("/-/reload", calls)
 
@@ -100,5 +101,5 @@ esac
                 calls = self.invoke(failure, previous)
                 self.assertRegex(calls, r"old .*127\.0\.0\.1:9093/-/reload")
                 if failure == "probe":
-                    self.assertEqual(calls.count("new compose exec -T prometheus wget"), 4)
-                self.assertIn("prometheus wget", calls.rsplit("/-/reload", 1)[1])
+                    self.assertEqual(calls.count("new compose exec -T prometheus promtool check ready"), 4)
+                self.assertIn("prometheus promtool check ready", calls.rsplit("/-/reload", 1)[1])
