@@ -5,9 +5,23 @@ umask 077
 cd /opt/reklama/ops
 exec 8>data/telegram.lock
 flock -n 8 || { echo 'Другая настройка уже запущена'; exit 1; }
+# Use the same Docker hostname and network path as prom.yml, never a container IP.
+check_delivery_path() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    if docker compose exec -T prometheus wget -T 4 -qO- http://alertmanager:9093/-/ready > /dev/null 2>"$tmp/probe"; then
+      return 0
+    fi
+    if [[ $attempt != 4 ]]; then sleep 2; fi
+  done
+  echo 'Prometheus не видит alertmanager:9093. Проверьте DNS и сеть metrics. Номера тем сохранены отдельно.' >&2
+  cat "$tmp/probe" >&2
+  return 1
+}
 tmp=$(mktemp -d .notify.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/prev"
+check_delivery_path
 if [[ $# == 1 && ( $1 == --forum || $1 == --forum-auto ) ]]; then
   python3 -B telegram_setup.py "$tmp" "$1"
   if [[ ! -s $tmp/telegram.topics ]]; then
@@ -33,33 +47,46 @@ else
 fi
 exec 9>/opt/reklama/release.lock
 flock -w 600 9
+check_delivery_path
 for file in telegram.{token,chat,topics}; do
   if [[ -s $file ]]; then cp "$file" "$tmp/prev/"; fi
 done
-apply_settings() {
+write_settings() {
   local file
   for file in telegram.token telegram.chat telegram.topics; do
-    if [[ -s $1/$file ]]; then mv "$1/$file" "$file"; else rm -f "$file"; fi
+    if [[ -s $1/$file ]]; then
+      cp "$1/$file" "$tmp/.applying" && mv "$tmp/.applying" "$file" || return 1
+    else
+      rm -f "$file" || return 1
+    fi
   done
   bash configure.sh
-  docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
-  docker compose restart alertmanager
+}
+reload_settings() {
+  docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml || return 1
+  if [[ -s telegram.token ]]; then
+    docker compose exec -T alertmanager sh -ec 'test -r /etc/alertmanager/token && test -s /etc/alertmanager/token' || return 1
+  fi
+  # Loopback reload returns an error on rejection and keeps the existing network endpoints.
+  docker compose exec -T alertmanager wget -T 10 -qO- --post-data='' http://127.0.0.1:9093/-/reload >/dev/null
 }
 rollback() {
   trap - ERR INT TERM HUP
-  apply_settings "$tmp/prev"
-  echo 'Alertmanager setup failed, restored previous settings'
+  if ! write_settings "$tmp/prev"; then
+    trap - EXIT
+    echo "Ошибка восстановления файлов. Копия для root сохранена в $tmp/prev." >&2
+  elif ! reload_settings; then
+    echo 'Файлы восстановлены. Применение старой конфигурации Alertmanager не подтверждено.' >&2
+  elif ! check_delivery_path; then
+    echo 'Прежняя конфигурация загружена. Связь с Prometheus не восстановлена.' >&2
+  else
+    echo 'Alertmanager setup failed, restored previous settings' >&2
+  fi
   exit 1
 }
-set -E
 trap rollback ERR INT TERM HUP
-apply_settings "$tmp"
-for i in {1..20}; do
-  if docker compose exec -T prometheus wget -qO- http://alertmanager:9093/-/ready >/dev/null; then
-    trap - ERR INT TERM HUP
-    echo 'Telegram test delivered, Alertmanager ready'
-    exit 0
-  fi
-  sleep 2
-done
-rollback
+write_settings "$tmp" || rollback
+reload_settings || rollback
+check_delivery_path || rollback
+trap - ERR INT TERM HUP
+echo 'Telegram test delivered, Alertmanager ready'
