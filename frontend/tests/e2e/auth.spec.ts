@@ -26,19 +26,23 @@ test.beforeEach(async ({ context }) => {
   await context.route('https://telegram.org/**', (r) => r.abort()); // окно Telegram в тестах не открываем
 });
 
-async function requestCode(page: Page, email: string) {
-  await page.goto('/login');
+async function requestCodeOnPage(page: Page, email: string) {
   await page.getByRole('button', { name: 'Войти по почте' }).click();
   await page.getByLabel('Почта').fill(email);
   await page.getByRole('button', { name: 'Получить код' }).click();
   await expect(page.getByRole('heading', { name: 'Введите код' })).toBeVisible();
 }
 
+async function requestCode(page: Page, email: string) {
+  await page.goto('/login');
+  await requestCodeOnPage(page, email);
+}
+
 test('страница входа: одна карточка без выбора роли, способы входа, согласие строкой, без прокрутки вбок', async ({ page }) => {
   const errors = jsErrors(page);
   const res = await page.goto('/login');
   expect(res?.status()).toBe(200);
-  await expect(page.locator('h1')).toHaveText('Вход в Охват');
+  await expect(page.locator('h1')).toHaveText('Вход в DealDo');
   // минимализм: без шапки сайта и колонки преимуществ, знак ведёт на главную
   await expect(page.locator('.bar')).toHaveCount(0);
   await expect(page.locator('.au-mark')).toHaveAttribute('href', '/');
@@ -63,6 +67,55 @@ test('страница входа: одна карточка без выбора
     await page.setViewportSize({ width: w, height: 740 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(w);
   }
+  expect(errors).toEqual([]);
+});
+
+test('регистрация с главной: бренд видит свой вход, неизвестный режим возвращает 404', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#join a[href="/register/business"]').click();
+  await expect(page).toHaveURL('/login?as=business');
+  await expect(page.locator('h1')).toHaveText('Регистрация бренда');
+  expect((await page.goto('/register/staff'))?.status()).toBe(404);
+});
+
+test('регистрация блогера по почте и переход к заданию бренда меняют режим только по кнопке', async ({ page }, info) => {
+  const errors = jsErrors(page);
+  const email = uniq(info.project.name, 'creator');
+  const switches: string[] = [];
+  await page.route('**/api/me/mode', (route) => {
+    const request = route.request();
+    if (request.method() !== 'PATCH') return route.continue();
+    switches.push(request.postDataJSON().mode);
+    if (switches.length === 1) return route.fulfill({ status: 503, json: {} });
+    return route.continue();
+  });
+
+  await page.goto('/');
+  await page.locator('#join a[href="/register/creator"]').click();
+  await expect(page).toHaveURL('/login?as=creator');
+  await expect(page.locator('h1')).toHaveText('Регистрация блогера');
+  await requestCodeOnPage(page, email);
+  await page.locator('[data-digit]').first().fill(codeFor(email));
+  await expect(page).toHaveURL('/register/creator');
+  const creator = page.getByRole('button', { name: 'Перейти в режим блогера' });
+  await expect(creator).toBeEnabled();
+  expect(switches).toEqual([]);
+  await creator.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page).toHaveURL('/register/creator');
+  expect(switches).toEqual(['creator']);
+  await creator.click();
+  await expect(page).toHaveURL('/app/card');
+  await expect(page.locator('[data-editor="card"]')).toBeVisible();
+
+  await page.goto('/register/business');
+  const business = page.getByRole('button', { name: 'Перейти в режим бренда' });
+  await expect(business).toBeEnabled();
+  expect(switches).toEqual(['creator', 'creator']);
+  await business.click();
+  await expect(page).toHaveURL('/app/tasks/new');
+  await expect(page.locator('[data-editor="task"]')).toBeVisible();
+  expect(switches).toEqual(['creator', 'creator', 'business']);
   expect(errors).toEqual([]);
 });
 
