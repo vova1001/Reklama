@@ -97,7 +97,11 @@ docker compose run --rm --no-deps -T --entrypoint sh \
   fi
   promtool check ready --url=http://alertmanager:9093
   if promtool check ready --url=http://alertmanager:9093/absent; then exit 1; fi'
-bash test-alert.sh
+bash test-alert.sh 2>&1 | tee "$tmp/test-alert.log"
+if grep -Fq 'classic matchers parser' "$tmp/test-alert.log"; then
+  echo 'The test alert must parse without the legacy amtool fallback.' >&2
+  exit 1
+fi
 docker compose exec -T prometheus sh -c 'cat > /tmp/test-rules.yml && promtool test rules /tmp/test-rules.yml' < test-rules.yml
 python3 sample.py
 python3 live.py
