@@ -59,7 +59,7 @@ def save(file, title, uid, other, link, variables=()):
     env = dict(type="custom", name="env", label="Окружение", query="dev,prod",
                current=dict(text="dev", value="dev"),
                options=[dict(text=v, value=v, selected=v == "dev") for v in ("dev", "prod")])
-    board = dict(title=title, uid=uid, schemaVersion=39, version=2,
+    board = dict(title=title, uid=uid, schemaVersion=39, version=3,
                  templating={"list": [env, *variables]}, refresh="15s",
                  time={"from": "now-3h", "to": "now"}, panels=panels,
                  links=[dict(type="link", title=link, url="/d/" + other + "?var-env=$env",
@@ -100,6 +100,10 @@ panel(0,88,12,6,"Перезапуски Docker · 15 мин","increase(dealdo_co
 panel(12,88,12,6,"Sentry · принято за интервал сбора","dealdo_sentry_accepted")
 panel(0,94,12,6,"Ответы 401, 403, 429 · 5 мин",'sum by(status) (increase(dealdo_http_requests_total{status=~"401|403|429"}[5m]))',"short","timeseries","{{status}}")
 panel(12,94,12,6,"Авторизация · 5xx за 5 мин",'sum by(route) (increase(dealdo_http_requests_total{route=~"/api/auth/.+",status=~"5.."}[5m]))',"short","timeseries","{{route}}")
+panel(0,100,12,6,"VPS · остановленные из-за нехватки памяти процессы · 10 мин",
+      "increase(node_vmstat_oom_kill[10m])",label="OOM")
+panel(12,100,12,6,"Telegram · сбои отправки Alertmanager · 10 мин",
+      'sum(increase(alertmanager_notifications_failed_total{integration="telegram"}[10m])) or vector(0)',label="Сбои")
 save("dealdo", "DealDo · DEV / PROD", "dealdo-dev", "dealdo-http", "Маршруты и ошибки API")
 
 panels = []
@@ -149,4 +153,6 @@ log = '{job="dealdo"} |= "$support" | json | service="backend" | route=~"$route"
 panel(0,28,24,10,"Ошибки запросов · поиск по коду обращения",log+' | status >= 400 | __error__=""',kind="logs")
 panel(0,38,12,6,"Сообщения об ошибках JS · все страницы, 5 мин","increase(dealdo_browser_reports_total[5m])", label="JS")
 panel(12,38,12,6,"Заполнено окно чтения логов · 1 означает возможные пропуски","dealdo_log_window_full")
+panel(0,44,24,7,"5xx на маршруте · окно 5 мин, включая первую ошибку",
+      'dealdo:route_5xx:5m{env="$env",' + filters + '} or vector(0)', label=legend)
 save("api", "DealDo · Маршруты и ошибки API", "dealdo-http", "dealdo-dev", "Обзор сервера", [route, method, code])

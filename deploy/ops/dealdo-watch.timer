@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the DealDo monitoring stack every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

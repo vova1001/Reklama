@@ -7,8 +7,40 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
 import report
+import telegram_send
 
 NOW = 1767247200  # 2026-01-01 09:00 MSK
+
+
+class TestNotificationLinks(unittest.TestCase):
+    def test_dashboard_links_match_provisioned_panels(self):
+        root = Path(__file__).parent / "dashboards"
+        for section in ("overview", "api", "security", "backup", "sentry"):
+            path = root / ("api.json" if section == "api" else "dealdo.json")
+            dashboard = json.loads(path.read_text())
+            url = urlparse(telegram_send.grafana("prod", section))
+            self.assertEqual((url.scheme, url.netloc, url.path),
+                             ("https", "grafana.dealdo.site", "/d/" + dashboard["uid"]))
+            query = parse_qs(url.query)
+            self.assertEqual(query["var-env"], ["prod"])
+            self.assertEqual(query["to"], ["now"])
+            for panel in query.get("viewPanel", []):
+                self.assertIn(int(panel), [p["id"] for p in dashboard["panels"]])
+        with self.assertRaises(ValueError):
+            telegram_send.grafana("dev&private")
+
+    def test_topic_acknowledgement_is_required(self):
+        valid = dict(chat={"id": -123}, message_thread_id=8, message_id=100)
+        with patch.object(telegram_send, "api") as api:
+            for message in ({}, dict(valid, chat={"id": -124}), dict(valid, message_thread_id=7),
+                            dict(valid, message_id=0), {"message_id": 100}):
+                api.return_value = message
+                with self.assertRaises(RuntimeError):
+                    telegram_send.post("123456:example", -123, 8, "test")
+            api.return_value = valid
+            telegram_send.post("123456:example", -123, 8, "test")
+            self.assertTrue(api.call_args.kwargs["disable_notification"])
+            self.assertTrue(api.call_args.kwargs["link_preview_options"]["is_disabled"])
 
 
 def vector(*pairs):
@@ -87,6 +119,8 @@ class TestReport(unittest.TestCase):
         self.assertIn("p95 45 мс", dev)
         self.assertIn("проверена 1.0 ч назад", dev)
         self.assertIn("устарела", prod)
+        for env, section in (("dev", dev), ("prod", prod)):
+            self.assertIn(f"/d/dealdo-dev?var-env={env}&from={(NOW-86400)*1000}&to={NOW*1000}", section)
         self.assertIn("p95 нет данных", prod)
         self.assertNotIn("5xx 0 (", prod)
         self.assertIn("CPU в среднем 12.0%", text)
@@ -100,6 +134,7 @@ class TestReport(unittest.TestCase):
         self.assertNotIn("private", text)
         self.assertIn("нет данных", text)
         self.assertIn("PROD · не запущен", text)
+        self.assertNotIn("var-env=prod", text)
         self.assertNotIn("reklama-prod-db-1", str(run.call_args_list))
 
     def test_invalid_data(self):

@@ -42,10 +42,15 @@ class RiskTests(TestCase):
         for env in risk.ENVIRONMENTS:
             risk.review(env, connect=True)
             self.assertNotIn("72", self.api.call_args.kwargs["text"])
+            self.assertTrue(self.api.call_args.kwargs["disable_notification"])
             risk.review(env)
             self.assertEqual(self.api.call_args.kwargs["message_thread_id"], 6)
             self.assertIn("ID 72", self.api.call_args.kwargs["text"])
             self.assertIn(env.upper(), self.api.call_args.kwargs["text"])
+            host = "dev.dealdo.site" if env == "dev" else "dealdo.site"
+            self.assertIn(f"https://{host}/admin\n", self.api.call_args.kwargs["text"])
+            self.assertIn(f"/d/dealdo-dev?var-env={env}&", self.api.call_args.kwargs["text"])
+            self.assertFalse(self.api.call_args.kwargs["disable_notification"])
             self.assertIn(f"reklama-{env}-db-1", self.sql.call_args.args[0])
             self.assertIn("BEGIN READ ONLY", self.sql.call_args.kwargs["input"])
             self.assertNotIn("example", (self.data / f"{env}.json").read_text())

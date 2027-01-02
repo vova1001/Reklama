@@ -12,6 +12,26 @@ TOPICS = dict(critical="PROD Critical", warning="PROD Warning", dev="DEV",
               backup="Backups", reports="Reports")
 
 
+def grafana(env, section="overview", at=None):
+    """Only trusted dashboard IDs and timestamps. No account IDs or request data."""
+    if env not in ("dev", "prod"):
+        raise ValueError("Invalid environment")
+    uid, panel, hours = {
+        "overview": ("dealdo-dev", None, 24),
+        "api": ("dealdo-http", None, 1),
+        "security": ("dealdo-dev", 43, 1),
+        "backup": ("dealdo-dev", 39, 48),
+        "sentry": ("dealdo-dev", 40, 1),
+    }[section]
+    if at is None:
+        window = f"from=now-{hours}h&to=now"
+    else:
+        end = int(at * 1000)
+        window = f"from={end - hours * 3600000}&to={end}"
+    url = f"https://grafana.dealdo.site/d/{uid}?var-env={env}&{window}"
+    return url + (f"&viewPanel={panel}" if panel else "")
+
+
 def token_ok(value):
     return re.fullmatch(r"[0-9]{5,16}:[a-zA-Z0-9_-]{6,128}", value)
 
@@ -47,20 +67,25 @@ def api(token, method, **params):
     raise RuntimeError(f"Telegram {method} failed")
 
 
-def post(token, chat, thread, text):
-    return api(token, "sendMessage", chat_id=chat, message_thread_id=thread, text=text[:3800],
-               link_preview_options={"is_disabled": True}, disable_notification=True)
+def post(token, chat, thread, text, *, silent=True):
+    result = api(token, "sendMessage", chat_id=chat, message_thread_id=thread, text=text[:3800],
+                 link_preview_options={"is_disabled": True}, disable_notification=silent)
+    if (not isinstance(result, dict) or not isinstance(result.get("chat"), dict)
+            or result["chat"].get("id") != chat or result.get("message_thread_id") != thread
+            or type(result.get("message_id")) is not int or result["message_id"] <= 0):
+        raise RuntimeError("Telegram did not confirm delivery to the expected topic")
+    return result
 
 
-def send(topic, text):
+def send(topic, text, *, silent=True):
     try:
         topics = checked_topics(json.loads((BASE / "telegram.topics").read_text()))
         token = (BASE / "telegram.token").read_text().strip()
         chat = int((BASE / "telegram.chat").read_text())
         if chat >= 0:
             return False
-        return bool(post(token, chat, topics[topic], text))
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        return bool(post(token, chat, topics[topic], text, silent=silent))
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError):
         return False
 
 

@@ -11,7 +11,7 @@ import tempfile
 import time
 
 import forum_files
-from telegram_send import BASE, checked_topics, api, token_ok
+from telegram_send import BASE, checked_topics, api, grafana, token_ok
 
 DATA = BASE / "data/risk"
 SQL = Path(__file__).with_suffix(".sql")
@@ -71,12 +71,16 @@ def destination(env):
     return dict(env=env, bot_id=bot, chat_id=chat, thread_id=topics["security"]), token
 
 
-def deliver(bound, text):
-    current, token = destination(bound["env"])
+def deliver(bound, text, *, silent=False):
+    env = bound["env"]
+    current, token = destination(env)
+    admin = "https://dev.dealdo.site/admin" if env == "dev" else "https://dealdo.site/admin"
+    text += f"\nАдминка · {admin}\nОтказы доступа · {grafana(env, 'security', time.time())}"
     check(bound == current and len(text) <= 3800)
     forum_files.check_chat(bound, token)
     result = api(token, "sendMessage", chat_id=bound["chat_id"], message_thread_id=bound["thread_id"],
-                 text=text, protect_content=True, link_preview_options={"is_disabled": True})
+                 text=text, protect_content=True, disable_notification=silent,
+                 link_preview_options={"is_disabled": True})
     check(result["chat"]["id"] == bound["chat_id"] and result.get("message_thread_id") == bound["thread_id"])
 
 
@@ -111,7 +115,7 @@ def review(env, connect=False):
     rows = query(env)
     if connect:
         deliver(bound, f"🛡 DealDo · {env.upper()} · тест Security\nПроверены БД, журнал и 9 правил. "
-                       "Это тест без данных пользователей.")
+                       "Это тест без данных пользователей.", silent=True)
         store(binding, bound)
         return
     now = int(time.time())

@@ -13,6 +13,20 @@ ROW = dict(method="GET", route="/api/tasks/{id}", counts={"200": 9, "503": 1},
 
 
 class TestLive(unittest.TestCase):
+    def test_new_route_failure_expires_and_counts_once(self):
+        error = dict(method="GET", route="/api/tasks/{id}", status=503, support_id="private")
+        metric = 'dealdo_route_5xx_5m{env="dev",method="GET",route="/api/tasks/{id}"} '
+        with tempfile.TemporaryDirectory() as tmp, patch.object(live, "DATA", Path(tmp)):
+            self.assertEqual(live.recent_errors("dev", [error, dict(error, status=404)], 1000), [metric+"1"])
+            self.assertEqual(live.recent_errors("prod", [], 1015), [])
+            self.assertEqual(live.recent_errors("dev", [error, error], 1030), [metric+"3"])
+            self.assertEqual(live.recent_errors("dev", [], 1300), [metric+"2"])
+            path = Path(tmp, "route-errors-dev.json")
+            self.assertNotIn("private", path.read_text())
+            self.assertEqual(live.recent_errors("dev", [], 1330), [])
+            path.write_text('[[1320, "GET", "/api/tasks?secret", 1]]')
+            self.assertEqual(live.recent_errors("dev", [error], 1345), [metric+"1"])
+
     def test_labels(self):
         for env in ["dev", "prod"]:
             result = render_http([ROW], env)

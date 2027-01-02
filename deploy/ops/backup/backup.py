@@ -371,8 +371,10 @@ def notify(env, remote, success, elapsed):
               f"❌ Ошибка резервного копирования. Проверьте dealdo-backup@{env}.service")
     try:
         sys.path.insert(0, "/opt/reklama/ops")
-        from telegram_send import send
-        send("backup", f"DealDo {env.upper()}{target}\n{status}\nВремя выполнения {elapsed} с")
+        from telegram_send import grafana, send
+        if not send("backup", f"DealDo {env.upper()}{target}\n{status}\nВремя выполнения {elapsed} с\n"
+                    f"Последняя проверенная копия · {grafana(env, 'backup')}", silent=success):
+            print("Backup notification unconfirmed", file=sys.stderr)
     except Exception:
         # An optional notification must never mask a backup failure or invalidate a good copy.
         print("Backup notification unavailable", file=sys.stderr)

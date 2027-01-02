@@ -1,4 +1,5 @@
 """Fast, independent telemetry. Never use raw URLs, user data or log lines as labels."""
+from collections import Counter
 import json
 import math
 import re
@@ -125,6 +126,34 @@ def read_events(service, container, since, now, events, metric):
     return proc.returncode == 0
 
 
+def recent_errors(env, events, now):
+    """Keep 5 minutes of counts by router template, including the first 5xx."""
+    path = DATA / f"route-errors-{env}.json"
+    previous = []
+    if path.exists():
+        try:
+            for at, method, route, n in json.loads(path.read_text()):
+                validate_route(method, route)
+                if type(at) is int and now - 300 < at < now and count(n):
+                    previous.append([at, method, route, n])
+        except (ValueError, TypeError, RecursionError):
+            # A damaged cache must not take down the independent HTTP metrics.
+            previous = []
+    batch = Counter((e["method"], e["route"]) for e in events if e.get("status", 0) >= 500)
+    for (method, route), n in batch.items():
+        validate_route(method, route)
+        previous.append([now, method, route, n])
+    if previous or path.exists():
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(previous))
+        tmp.replace(path)
+    totals = Counter()
+    for _, method, route, n in previous:
+        totals[method, route] += n
+    return [f'dealdo_route_5xx_5m{{env="{env}",method="{method}",route="{route}"}} {n}'
+            for (method, route), n in sorted(totals.items())]
+
+
 def live(env):
     names = services(env)
     values, events = [], []
@@ -162,6 +191,7 @@ def live(env):
     for component in ("go", "javascript"):
         metric("sentry_accepted", sum(e.get("component") == component for e in events), component)
     metric("observed_5xx", sum(e.get("status", 0) >= 500 for e in events))
+    values.extend(recent_errors(env, events, now))
     metric("live_seconds", now)
     log = DATA / f"events/{env}.log"
     if log.exists() and log.stat().st_size > 8000000:
