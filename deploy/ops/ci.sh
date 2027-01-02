@@ -7,7 +7,7 @@ for file in *.sh backup/*.sh activity/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
-python3 -B -m unittest test_telegram test_telegram_apply test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev
+python3 -B -m unittest test_telegram test_telegram_apply test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev test_risk
 pwsh -NoLogo -NoProfile -File ./test-launcher.ps1
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
 python3 build.py

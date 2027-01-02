@@ -16,7 +16,10 @@ import (
 // activityRef lives only for this request. A downstream handler can attribute
 // the response to a verified session or login without trusting client headers.
 type activityKey struct{}
-type activityRef struct{ userID, objectID int64 }
+type activityRef struct {
+	userID, objectID int64
+	adminDenied      bool
+}
 
 func markActor(r *http.Request, userID int64) {
 	if ref, ok := r.Context().Value(activityKey{}).(*activityRef); ok {
@@ -46,6 +49,7 @@ var activities = map[string]struct{ action, object string }{
 	"POST /api/me/logout-all":                           {"logout.all", ""},
 	"PUT /api/me/avatar":                                {"profile.avatar", ""},
 	"POST /api/me/tasks":                                {"task.create", "task"},
+	"GET /api/me/tasks/{id}":                            {"task.read_denied", "task"},
 	"PUT /api/me/tasks/{id}":                            {"task.update", "task"},
 	"DELETE /api/me/tasks/{id}":                         {"task.delete", "task"},
 	"POST /api/me/tasks/{id}/submit":                    {"task.submit", "task"},
@@ -95,8 +99,16 @@ func (s *Server) observeOutcome(r *http.Request, ref *activityRef, key routeKey,
 	if ref == nil || ref.userID <= 0 {
 		return
 	}
+	// Only a denial from requireStaff counts. A missing resource, a browser
+	// event or a guessed URL cannot create a second event for the same request.
+	if ref.adminDenied && status == http.StatusNotFound {
+		s.saveActivity(r.Context(), activity.Event{
+			UserID: ref.userID, Source: "server", Action: "admin.access_denied", Status: status,
+		})
+		return
+	}
 	label, ok := activities[key.method+" "+key.route]
-	if !ok {
+	if !ok || (label.action == "task.read_denied" && status != http.StatusForbidden && status != http.StatusNotFound) {
 		return
 	}
 	id := ref.objectID

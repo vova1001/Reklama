@@ -94,6 +94,13 @@ def sample(env):
     metric("integration_configured", int((ROOT / env / ".sentry-dsn").is_file()), "Sentry")
     metric("integration_configured", int((DATA / "sentry-issues" / f"{env}.json").is_file()), "SentryIssues")
     metric("integration_configured", int((DATA.parent / "alerts/token").is_file()), "Telegram")
+    # Export health only. Account IDs and individual rule matches stay off Prometheus.
+    for service, marker, checkpoint in [
+        ("risk", DATA / f"risk/{env}.binding", DATA / f"risk/{env}.json"),
+        ("sentry-issues", DATA / f"sentry-issues/{env}.json", DATA / f"sentry-issues/{env}.state"),
+    ]:
+        if marker.is_file():
+            metric("monitor_last_success_seconds", checkpoint.stat().st_mtime if checkpoint.is_file() else 0, service)
     try:
         active = run("systemctl", "show", f"dealdo-backup@{env}.timer", "-p", "ActiveState", "--value")
         failed = run("systemctl", "show", f"dealdo-backup@{env}.service", "-p", "ActiveState", "--value")

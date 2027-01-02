@@ -1,6 +1,6 @@
 """Opt-in polling of Sentry SaaS. Never persist or forward raw Sentry responses."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import fcntl
 import getpass
 import http.client
@@ -14,6 +14,7 @@ import time
 from urllib.parse import urlencode
 import warnings
 
+from forum_files import secure_file
 from telegram_send import checked_topics, send
 
 ROOT = Path("/opt/reklama")
@@ -23,6 +24,8 @@ ORG = "dealdo-1g"
 NUMBER = r"[1-9][0-9]{0,23}"
 PAGES = 3
 MAX_BYTES = 2_000_000
+JS_ERRORS = ("Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
+             "URIError", "UnhandledRejection")
 FAILURES = (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
             RecursionError, http.client.HTTPException)
 
@@ -61,6 +64,30 @@ def timestamp(text):
     return dt.timestamp()
 
 
+def details(row):
+    """Keep only closed categories and a numeric counter. Never copy a title or a route."""
+    meta = row.get("metadata")
+    title = row.get("title")
+    title = title if isinstance(title, str) else ""
+    kind = meta.get("type") if isinstance(meta, dict) else None
+    backend = re.match(r"(HTTP 5[0-9]{2}|Recovered panic) (GET|HEAD|POST|PATCH|PUT|DELETE|OPTIONS) /", title)
+    if backend:
+        category = "Go · " + " · ".join(backend.groups())
+    elif kind in JS_ERRORS:
+        category = "JS · " + kind
+    elif title.startswith("Browser ") and title[8:] in JS_ERRORS:
+        category = "JS · " + title[8:]
+    else:
+        category = {"go": "Go", "javascript": "JS"}.get(row.get("platform"), "Ошибка")
+    result = {"category": category}
+    if row.get("level") in ("error", "fatal", "warning", "info"):
+        result["level"] = row["level"]
+    count = row.get("count")
+    if type(count) in (str, int) and re.fullmatch(r"[0-9]{1,18}", str(count)):
+        result["count"] = int(count)
+    return result
+
+
 def snapshot(env, config):
     token, org = config["token"], config["org"]
     if (not re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", org)
@@ -68,7 +95,8 @@ def snapshot(env, config):
             or config["project"] != project(env)):
         raise ValueError()
     credentials, _ = get(token, "")
-    if credentials["auth"]["scopes"] != ["event:read"]:
+    auth = credentials.get("auth")
+    if not isinstance(auth, dict) or auth.get("scopes") != ["event:read"]:
         raise ValueError()
     params = dict(project=config["project"], environment=env, query="", sort="date",
                   statsPeriod="24h", collapse="stats", limit=100)
@@ -84,10 +112,10 @@ def snapshot(env, config):
                 raise ValueError()
             if row.get("issueCategory", "error") != "error":
                 continue
-            # Only keep the fields required to distinguish repeats from regressions.
             if key not in issues:
                 issues[key] = dict(first=timestamp(row["firstSeen"]), last=timestamp(row["lastSeen"]),
-                                   open=row["status"] == "unresolved", regressed=row.get("substatus") == "regressed")
+                                   open=row["status"] == "unresolved", resolved=row["status"] == "resolved",
+                                   regressed=row.get("substatus") == "regressed", **details(row))
         link = next((part for part in links.split(",") if 'rel="next"' in part), "")
         if 'results="true"' not in link:
             return dict(issues=issues, at=now, truncated=False)
@@ -99,10 +127,12 @@ def snapshot(env, config):
 
 
 def summary(env, org, previous, current, recovered):
-    groups = {"Вернулись после исправления": [], "Новые": [], "Повторились": []}
+    groups = {"Вернулись после исправления": [], "Новые": [], "Повторились": [], "Закрыты в Sentry": []}
     for key, issue in current["issues"].items():
         old = previous["issues"].get(key)
         if not issue["open"]:
+            if old and old["open"] and issue["resolved"]:
+                groups["Закрыты в Sentry"].append(key)
             continue
         if not old and previous["truncated"] and issue["last"] <= previous["at"]:
             continue  # An older item has rotated back into the bounded result.
@@ -123,7 +153,17 @@ def summary(env, org, previous, current, recovered):
     for label, keys in groups.items():
         if keys:
             lines.append(f"{label} · {len(keys)}")
-            lines.extend(f"https://{org}.sentry.io/issues/{key}/" for key in keys[:2])
+            for key in keys[:2]:
+                issue = current["issues"][key]
+                parts = [issue["category"]]
+                if "level" in issue:
+                    parts.append(issue["level"])
+                if "count" in issue:
+                    parts.append(f'событий в группе {issue["count"]}')
+                last = datetime.fromtimestamp(issue["last"], timezone.utc)
+                parts.append(f"последнее {last:%d.%m %H:%M} UTC")
+                lines.append(" · ".join(parts))
+                lines.append(f"https://{org}.sentry.io/issues/{key}/")
     return "\n".join([f"Sentry · {env.upper()}", *lines]) if lines else ""
 
 
@@ -138,6 +178,11 @@ def save(path, data):
             tmp.unlink(missing_ok=True)
 
 
+def load(path):
+    secure_file(path)
+    return json.loads(path.read_text())
+
+
 def configure(env, action):
     config = DATA / f"{env}.json"
     state = DATA / f"{env}.state"
@@ -149,15 +194,29 @@ def configure(env, action):
         return
     checked_topics(json.loads((ROOT / "ops/telegram.topics").read_text()))
     project_id = project(env)
-    org = input(f"Организация Sentry [{ORG}] ").strip() or ORG
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        token = getpass.getpass("Токен Sentry только с event:read (скрыт) ").strip()
-    settings = dict(org=org, project=project_id, token=token)
+    connect = action == "connect"
+    resume = connect and os.path.lexists(config)
+    if resume:
+        settings = load(config)
+    else:
+        org = ORG if connect else input(f"Организация Sentry [{ORG}] ").strip() or ORG
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            token = getpass.getpass(f"Токен Sentry {org} только с event:read (скрыт) ").strip()
+        settings = dict(org=org, project=project_id, token=token)
     baseline = snapshot(env, settings)
     if baseline["truncated"]:
         print("Больше 300 групп. Опрос охватит только 300 последних.")
-    if input(f"Включить опрос {org} для {env.upper()} и сводки в теме Sentry? [y/N] ").lower() != "y":
+    if connect:
+        if resume:
+            # Validate the checkpoint without consuming queued changes or resetting the poller.
+            summary(env, settings["org"], load(state), baseline, False)
+        if not send("sentry", f"Sentry · {env.upper()}\nТест связи. API групп ошибок доступен."):
+            raise SystemExit("Тест не доставлен в тему Sentry. Настройки не изменены.")
+        if resume:
+            print("Доступ к API и доставка в тему Sentry проверены. Очередь событий сохранена.")
+            return
+    elif input(f"Включить опрос {org} для {env.upper()} и сводки в теме Sentry? [y/N] ").lower() != "y":
         return
     save(state, baseline)
     (DATA / f"{env}.failed").unlink(missing_ok=True)
@@ -172,8 +231,8 @@ def poll(env):
     if not config.is_file():
         return True
     try:
-        settings = json.loads(config.read_text())
-        previous = json.loads(state.read_text())
+        settings = load(config)
+        previous = load(state)
         current = snapshot(env, settings)
         text = summary(env, settings["org"], previous, current, failed.exists())
     except FAILURES:
@@ -191,15 +250,17 @@ def poll(env):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("setup", "disable", "poll"))
+    parser.add_argument("action", choices=("connect", "setup", "disable", "poll"))
     parser.add_argument("env", nargs="?", choices=ENVS)
     args = parser.parse_args(argv)
     if (args.action == "poll") != (args.env is None):
-        parser.error("Use setup dev|prod, disable dev|prod or poll")
+        parser.error("Use connect dev|prod, setup dev|prod, disable dev|prod or poll")
     if os.geteuid() != 0 or args.env and not sys.stdin.isatty():
         raise SystemExit("Требуются root и личный терминал для настройки.")
     os.umask(0o077)
     DATA.mkdir(mode=0o700, exist_ok=True)
+    if DATA.resolve(strict=True) != DATA or DATA.stat().st_uid != 0 or DATA.stat().st_mode & 0o077:
+        raise SystemExit("Для настроек Sentry нужен закрытый каталог root с правами 0700.")
     failed = False
     for env in ([args.env] if args.env else ENVS):
         ok = True

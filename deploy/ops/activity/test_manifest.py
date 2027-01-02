@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import pty
 import runpy
 import shutil
 import subprocess
@@ -91,11 +92,19 @@ class SetupTests(unittest.TestCase):
                 f" ghcr.io/vova1001/reklama-{part}@sha256:" + "a" * 64 for part in ("backend", "frontend")
             ) + "\n")
 
-    def invoke(self, *args, fail="", ok=True):
+    def invoke(self, *args, fail="", ok=True, tty=False):
         env = dict(PATH=f"{self.root}:/usr/bin:/bin", TEST=str(self.root), FAIL=fail)
-        result = subprocess.run(["bash", self.script, *args], env=env, text=True, timeout=10,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.assertNotIn("sensitive", result.stdout)
+        if tty:
+            master, slave = pty.openpty()
+        try:
+            result = subprocess.run(["bash", self.script, *args], env=env, text=True, timeout=10,
+                                    stdin=slave if tty else subprocess.DEVNULL,
+                                    stdout=slave if tty else subprocess.PIPE, stderr=subprocess.STDOUT)
+        finally:
+            if tty:
+                os.close(master)
+                os.close(slave)
+        self.assertNotIn("sensitive", result.stdout or "")
         self.assertEqual(result.returncode == 0, ok, result.stdout)
         return (self.root / args[0] / "deploy/release.yml").read_text()
 
@@ -130,6 +139,19 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(self.invoke(env, "forum"), manifest.render(self.before, True))
             self.assertEqual((self.root / "wizard").read_text(), f"{env} forum")
             self.assertEqual(self.invoke(env, "disable"), self.before)
+
+    def test_prod_forum_vps_only_after_release_from_terminal(self):
+        args = ("prod", "forum-vps")
+        self.invoke(*args, ok=False)
+        self.invoke("prod", "forum-finish", "a" * 32, ok=False)
+        self.assertFalse((self.root / "wizard").exists())
+        self.assertEqual(self.invoke(*args, tty=True), manifest.render(self.before, True))
+        self.assertEqual((self.root / "wizard").read_text(), "prod forum-vps")
+        self.assertEqual(self.invoke("prod", "disable"), self.before)
+        (self.root / "wizard").unlink()
+        (self.root / "prod/current").unlink()
+        self.assertEqual(self.invoke(*args, tty=True, ok=False), self.before)
+        self.assertFalse((self.root / "wizard").exists())
 
     def test_preflight_refusal_and_rollback(self):
         for fail in ("schema", "wizard", "health", "unsupported", "timer"):

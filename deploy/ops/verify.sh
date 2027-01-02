@@ -22,6 +22,16 @@ if [[ -s telegram.token && -s alerts/token ]]; then echo 'Telegram: configured';
 for env in dev prod; do
   if [[ ! -s /opt/reklama/$env/current ]]; then echo "$env: awaiting release"; continue; fi
   if [[ -s /opt/reklama/$env/.sentry-dsn ]]; then echo "$env Sentry DSN: installed"; else echo "$env Sentry: OFF"; fi
+  if [[ -s data/risk/$env.binding ]]; then
+    systemctl is-active --quiet "dealdo-risk@$env.timer" &&
+      ! systemctl is-failed --quiet "dealdo-risk@$env.service" &&
+      test -s "data/risk/$env.json" &&
+      (( $(date +%s) - $(stat -c %Y "data/risk/$env.json") < 300 )) ||
+      { echo "$env Security: check dealdo-risk@$env"; exit 1; }
+    echo "$env Security: active"
+  else
+    echo "$env Security: ID checks OFF"
+  fi
   if systemctl is-active --quiet "dealdo-activity@$env.timer"; then
     echo "$env activity export timer: active"
     python3 -B - "$env" <<'PYTHON'

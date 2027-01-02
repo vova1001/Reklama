@@ -196,6 +196,82 @@ class TestIssues(unittest.TestCase):
         self.assertTrue(issues.poll("dev"))
         self.assertEqual(self.sender.call_count, 2)
 
+    def test_connect_probes_without_consent_prompts_or_consuming_pending_events(self):
+        self.api([issue()])
+        with patch("builtins.input", side_effect=AssertionError), patch("builtins.print"):
+            issues.configure("dev", "connect")
+            issues.getpass.getpass.assert_called_once()
+            self.assertIn("Sentry · DEV", self.sender.call_args.args[1])
+            self.assertEqual(self.sender.call_args.args[0], "sentry")
+            self.assertNotIn(TOKEN, self.sender.call_args.args[1])
+            config, state = self.config.read_bytes(), self.state.read_bytes()
+            later = [issue(last=90)]
+            self.api(later)
+            issues.configure("dev", "connect")
+            issues.getpass.getpass.assert_called_once()
+            self.assertEqual((self.config.read_bytes(), self.state.read_bytes()), (config, state))
+        self.assertEqual(self.sender.call_count, 2)
+        self.api(later)
+        self.assertTrue(issues.poll("dev"))
+        self.assertIn("Повторились", self.sender.call_args.args[1])
+
+    def test_connect_requires_verified_delivery_and_api(self):
+        self.api([])
+        self.sender.return_value = False
+        with self.assertRaises(SystemExit):
+            issues.configure("prod", "connect")
+        self.assertIn("Sentry · PROD", self.sender.call_args.args[1])
+        self.assertFalse((issues.DATA / "prod.json").exists())
+        self.assertFalse((issues.DATA / "prod.state").exists())
+        self.conn.return_value.getresponse.side_effect = [response(AUTH), response([], status=403)]
+        with self.assertRaises(ValueError):
+            issues.configure("dev", "connect")
+        self.sender.assert_called_once()
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_refuse_nonprivate_and_linked_token_on_reconnect(self):
+        self.enable([])
+        self.conn.reset_mock()
+        self.config.chmod(0o644)
+        with self.assertRaises(ValueError):
+            issues.configure("dev", "connect")
+        self.config.chmod(0o600)
+        self.config.rename(issues.DATA / "prod.json")
+        self.config.symlink_to(issues.DATA / "prod.json")
+        with self.assertRaises(ValueError):
+            issues.configure("dev", "connect")
+        self.conn.assert_not_called()
+        self.sender.assert_not_called()
+
+    def test_safe_details_only_and_explicit_close(self):
+        self.enable([issue("3"), issue("4"), issue("5")])
+        go = dict(issue("1", first=5, last=60), title="HTTP 503 GET /api/private?token=" + TOKEN,
+                  count="123", level="error")
+        js = dict(issue("2", first=3, last=60), metadata={"type": "TypeError", "value": TOKEN},
+                  count=12, level="private")
+        rows = [go, js, issue("3", status="resolved"), issue("4", status="ignored"),
+                dict(issue("5", last=20), count="123" + TOKEN, metadata={"type": TOKEN})]
+        self.api(rows)
+        self.assertTrue(issues.poll("dev"))
+        text = self.sender.call_args.args[1]
+        for marker in ("Go · HTTP 503 · GET · error", "JS · TypeError", "событий в группе 123",
+                       "событий в группе 12", "Закрыты в Sentry · 1", "/issues/3/", "UTC"):
+            self.assertIn(marker, text)
+        for secret in (TOKEN, "private", "other.invalid", "/api/", "token=", "/issues/4/"):
+            self.assertNotIn(secret, text + self.state.read_text())
+        self.api(rows)
+        self.assertTrue(issues.poll("dev"))
+        self.sender.assert_called_once()
+
+    def test_browser_and_panic_labels_are_bounded(self):
+        cases = {"Browser UnhandledRejection": "JS · UnhandledRejection",
+                 "Browser TypeError private": "Ошибка", "Browser " + TOKEN: "Ошибка",
+                 "Recovered panic POST /api/private": "Go · Recovered panic · POST",
+                 "HTTP 503 EVIL /api/private": "Ошибка"}
+        for raw, category in cases.items():
+            self.assertEqual(issues.details(dict(title=raw)), {"category": category})
+
 
 if __name__ == "__main__":
     unittest.main()

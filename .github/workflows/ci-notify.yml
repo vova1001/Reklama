@@ -1,0 +1,122 @@
+name: DealDo CI notifications
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+# This workflow must exist on the default branch. Never check out a branch,
+# restore a cache, run a PR script or open artifacts in this privileged job.
+permissions: { actions: read }
+
+jobs:
+  notify:
+    if: >-
+      github.repository == 'vova1001/Reklama' &&
+      (github.event.workflow_run.path || github.event.workflow.path) == '.github/workflows/ci.yml' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out') &&
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send failed checks to Deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ secrets.UPTIME_BOT_TOKEN }}
+          CHAT: ${{ secrets.UPTIME_CHAT_ID }}
+          TOPIC: ${{ vars.TG_TOPIC_DEPLOY }}
+        shell: python -I {0}
+        run: |
+          import http.client
+          import json
+          import os
+          import re
+          from contextlib import closing
+          from datetime import datetime
+
+          REPO = "vova1001/Reklama"
+          CHECKS = {"backend", "frontend", "e2e", "route", "backup", "monitoring", "dependencies"}
+          FAIL = {"failure", "timed_out"}
+          ERRORS = (OSError, ValueError, TypeError, KeyError, http.client.HTTPException)
+
+          def api(path):
+              try:
+                  with closing(http.client.HTTPSConnection("api.github.com", timeout=8)) as conn:
+                      conn.request("GET", f"/repos/{REPO}/actions/{path}", headers={
+                          "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                          "User-Agent": "DealDo-CI"})
+                      response = conn.getresponse()
+                      if response.status == 200:
+                          return json.loads(response.read(4_000_000))
+              except ERRORS:
+                  pass
+              return {}  # Keep the Telegram alert even without GitHub API details.
+
+          def failed(run):
+              jobs = api(f"runs/{int(run['id'])}/attempts/{int(run['run_attempt'])}/jobs?per_page=100")
+              return CHECKS.intersection(j["name"].removeprefix("branch / ") for j in jobs.get("jobs", [])
+                                         if j["conclusion"] in FAIL)
+
+          def duplicate(run, names):
+              # Only suppress an identical first failure from the matching push/PR.
+              # Never hide a different failing check, a new attempt or a different fork.
+              if run["run_attempt"] != 1 or not names or not run.get("head_repository"):
+                  return False
+              other = "push" if run["event"] == "pull_request" else "pull_request"
+              path = f"workflows/ci.yml/runs?event={other}&head_sha={run['head_sha']}&status=failure&per_page=10"
+              for prior in api(path).get("workflow_runs", []):
+                  if (prior.get("run_attempt") != 1 or prior.get("head_branch") != run["head_branch"]
+                          or (prior.get("head_repository") or {}).get("id") != run["head_repository"]["id"]
+                          or (prior["updated_at"], prior["id"]) >= (run["updated_at"], run["id"])):
+                      continue
+                  delta = (datetime.fromisoformat(run["created_at"].replace("Z", "+00:00")) -
+                           datetime.fromisoformat(prior["created_at"].replace("Z", "+00:00")))
+                  if abs(delta.total_seconds()) <= 600 and failed(prior) == names:
+                      return True
+              return False
+
+          def message(run):
+              if (run["event"] not in ("push", "pull_request") or run["conclusion"] not in FAIL
+                      or run["path"] != ".github/workflows/ci.yml"
+                      or run["event"] == "push" and run["head_branch"] in ("main", "dev")):
+                  return
+              sha, rid = run["head_sha"], int(run["id"])
+              if not re.fullmatch("[a-f0-9]{40}", sha) or rid <= 0:
+                  raise ValueError()
+              names = failed(run)
+              if duplicate(run, names):
+                  return
+              branch = run.get("head_branch") or ""
+              if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_/-]{0,79}", branch):
+                  branch = "см. GitHub"
+              refs = [f"PR #{int(p['number'])}" for p in (run.get("pull_requests") or [])[:3]]
+              source = ", ".join(refs) or ("PR" if run["event"] == "pull_request" else "push")
+              checks = ", ".join(sorted(names)) or "подробности в GitHub"
+              return (f"🔴 DealDo · CI · {source}\nВетка {branch} · {sha[:12]}\n"
+                      f"Сбой проверок · {checks}\nhttps://github.com/{REPO}/actions/runs/{rid}")
+
+          def send(text):
+              token, chat, topic = (os.environ[k] for k in ("BOT_TOKEN", "CHAT", "TOPIC"))
+              if not (re.fullmatch(r"[0-9]{5,16}:[a-zA-Z0-9_-]{6,128}", token)
+                      and re.fullmatch(r"-[1-9][0-9]{0,15}", chat)
+                      and re.fullmatch(r"[1-9][0-9]{0,9}", topic) and int(topic) <= 2147483647):
+                  raise ValueError()
+              payload = {"chat_id": chat, "message_thread_id": int(topic), "text": text,
+                         "link_preview_options": {"is_disabled": True}}
+              with closing(http.client.HTTPSConnection("api.telegram.org", timeout=10)) as conn:
+                  conn.request("POST", f"/bot{token}/sendMessage", body=json.dumps(payload).encode(),
+                               headers={"Content-Type": "application/json"})
+                  response = conn.getresponse()
+                  if response.status != 200 or json.loads(response.read(65536)).get("ok") is not True:
+                      raise ValueError()
+
+          if __name__ == "__main__":
+              try:
+                  with open(os.environ["GITHUB_EVENT_PATH"]) as source:
+                      event = json.load(source)
+                  run = event["workflow_run"]
+                  run["path"] = run.get("path") or event["workflow"]["path"]
+                  text = message(run)
+                  if text:
+                      send(text)
+              except ERRORS:
+                  raise SystemExit("CI notification failed. Check Telegram settings and run metadata.") from None

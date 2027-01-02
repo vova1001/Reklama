@@ -93,6 +93,9 @@ func (s *Server) requireStaff(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
 		if !u.Staff() || u.Blocked() {
+			if ref, ok := r.Context().Value(activityKey{}).(*activityRef); ok {
+				ref.adminDenied = true
+			}
 			writeError(w, http.StatusNotFound, "not_found", "Такого адреса нет.")
 			return
 		}

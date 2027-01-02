@@ -81,19 +81,19 @@ def pair(env, forum=False):
     return dict(telegram=True, recipient=recipient, telegram_user_id=uid, bot_id=bot["id"]), token
 
 
-def save(directory, config, token, *, verified_dev=False):
+def save(directory, config, token, *, verified_forum=False):
     export.validate_config(config, directory.name)
     if "forum" in config:
         require(token is None)
     else:
         require(token_ok(token) and int(token.split(":")[0]) == config["bot_id"])
-    if verified_dev:
-        require(directory == export.DATA / "dev" and "forum" in config)
+    if verified_forum:
+        require(directory.name in ("dev", "prod") and directory == export.DATA / directory.name and "forum" in config)
     config_path = directory / "config.json"
     token_path = directory / "telegram.token"
     old_token = None
     if os.path.lexists(token_path):
-        require(not verified_dev)
+        require(not verified_forum)
         private(token_path)
         old_token = token_path.read_text()
     if os.path.lexists(config_path):
@@ -101,9 +101,9 @@ def save(directory, config, token, *, verified_dev=False):
         if export.destination(old) == export.destination(config):
             config["start"] = old["start"]
         else:
-            require(not verified_dev)
+            require(not verified_forum)
             confirm("Сменить получателя или ключ? Новые выгрузки начнутся с текущих суток UTC, включая уже записанные события этих суток.")
-    if not verified_dev:
+    if not verified_forum:
         confirm("Включить журнал и ежедневную отправку с кратким перезапуском backend?")
     if "forum" in config:
         # Use the monitoring bot's current token. Never copy it to the activity directory.
@@ -136,45 +136,55 @@ def save(directory, config, token, *, verified_dev=False):
 # Only one pending DEV setup on this VPS. The one-time proof expires on restart or after 15 minutes.
 PENDING = Path("/run/dealdo-dev-reports-pending.json")
 TREE = Path("/opt/reklama/ops/installed-tree")
+PROD_RELEASE = Path("/opt/reklama/prod/current")
 
 
-def existing_dev(directory, recipient):
-    binding, token = forum_files.settings("dev", "reports", recipient)
+def require_prod_release():
+    require(PROD_RELEASE.is_file() and not PROD_RELEASE.is_symlink())
+    require(re.fullmatch(r"[a-f0-9]{40} ghcr[.]io/vova1001/reklama-backend@sha256:[a-f0-9]{64} "
+                         r"ghcr[.]io/vova1001/reklama-frontend@sha256:[a-f0-9]{64}\n?",
+                         PROD_RELEASE.read_text()))
+
+
+def existing_forum(directory, recipient):
+    binding, token = forum_files.settings(directory.name, "reports", recipient)
+    forum_files.validate(binding, directory.name, "reports")
     if os.path.lexists(directory / "config.json"):
         current = export.load_config(directory)
         if current.get("forum") != binding:
-            raise SystemExit("Другая привязка журнала DEV. Для смены ключа или адресата нужен ручной мастер.")
+            raise SystemExit(f"Другая привязка журнала {directory.name.upper()}. Для смены ключа или адресата нужен ручной мастер.")
     require(not os.path.lexists(directory / "telegram.token"))
     return binding, token
 
 
 def vps_reports(directory, *, activate):
     """Verify local decryption first. Send only a synthetic attachment on first setup."""
-    recipient = vps_identity.recipient(directory)
-    binding, token = existing_dev(directory, recipient)
+    env = directory.name
+    recipient = vps_identity.recipient(directory, create=(env == "prod" and activate))
+    binding, token = existing_forum(directory, recipient)
     title = forum_files.check_chat(binding, token)
     challenge = secrets.token_hex(24)
     cipher = challenge_file(recipient, challenge)
-    vps_identity.verify(cipher, (challenge + "\n").encode())
+    vps_identity.verify(env, cipher, (challenge + "\n").encode())
     if not activate:
-        print("DEV · ключ журнала на VPS и закрытая группа проверены.")
+        print(f"{env.upper()} · ключ журнала на VPS и закрытая группа проверены.")
         return
-    print(f"DEV → {title} → Reports. Участники увидят дату, размер и количество событий.")
-    require(forum_files.document(binding, "dealdo-dev-vps-check.txt.age", cipher,
-                                 "DealDo DEV · проверка доставки с VPS. Тест без данных пользователей."))
+    print(f"{env.upper()} → {title} → Reports. Участники увидят дату, размер и количество событий.")
+    require(forum_files.document(binding, f"dealdo-{env}-vps-check.txt.age", cipher,
+                                 f"DealDo {env.upper()} · проверка доставки с VPS. Тест без данных пользователей."))
     # Fail closed if settings were changed while the upload was in flight.
-    current, current_token = existing_dev(directory, vps_identity.recipient(directory))
+    current, current_token = existing_forum(directory, vps_identity.recipient(directory))
     require(binding == current and token == current_token)
     forum_files.check_chat(current, current_token)
     config = dict(telegram=True, recipient=recipient, forum=binding,
                   start=datetime.now(timezone.utc).date().isoformat())
-    save(directory, config, None, verified_dev=True)
-    print("DEV · Telegram принял тестовый файл в Reports. Скачивать его не нужно.")
+    save(directory, config, None, verified_forum=True)
+    print(f"{env.upper()} · Telegram принял тестовый файл в Reports. Скачивать его не нужно.")
 
 
 def prepare_dev(directory, recipient, request):
-    require(re.fullmatch("[0-9a-f]{32}", request))
-    binding, token = existing_dev(directory, recipient)
+    require(directory == export.DATA / "dev" and re.fullmatch("[0-9a-f]{32}", request))
+    binding, token = existing_forum(directory, recipient)
     title = forum_files.check_chat(binding, token)
     code = f"{secrets.randbelow(10**8):08d}"
     cipher = challenge_file(recipient, code)
@@ -189,7 +199,7 @@ def prepare_dev(directory, recipient, request):
 
 
 def finish_dev(directory, request):
-    require(re.fullmatch("[0-9a-f]{32}", request))
+    require(directory == export.DATA / "dev" and re.fullmatch("[0-9a-f]{32}", request))
     private(PENDING)
     state = json.loads(PENDING.read_text())
     require(state["request"] == request)
@@ -200,12 +210,12 @@ def finish_dev(directory, request):
     require(hmac.compare_digest(state["proof"], hashlib.sha256(proof.encode()).hexdigest()))
     binding = state["binding"]
     recipient = binding["recipient"]
-    current, token = existing_dev(directory, recipient)
+    current, token = existing_forum(directory, recipient)
     require(binding == current)
     forum_files.check_chat(binding, token)
     config = dict(telegram=True, recipient=recipient, forum=binding,
                   start=datetime.now(timezone.utc).date().isoformat())
-    save(directory, config, None, verified_dev=True)
+    save(directory, config, None, verified_forum=True)
 
 
 def setup(env, mode="private", request=None):
@@ -221,7 +231,9 @@ def setup(env, mode="private", request=None):
         elif env in ("key-vps", "check-vps"):
             require(mode == "private" and request is None)
         elif mode == "forum-vps":
-            require(env == "dev" and request is None)
+            require(env in ("dev", "prod") and request is None)
+            if env == "prod":
+                require_prod_release()
         else:
             require(env in ("dev", "prod") and mode in ("private", "forum") and request is None)
     warnings.simplefilter("error", getpass.GetPassWarning)
@@ -237,7 +249,7 @@ def setup(env, mode="private", request=None):
         if env == "check-vps" or mode == "forum-vps":
             return vps_reports(directory, activate=(mode == "forum-vps"))
         if env == "check-dev":
-            existing_dev(directory, mode)
+            existing_forum(directory, mode)
             return
         if env == "prepare-dev":
             return prepare_dev(directory, mode, request)

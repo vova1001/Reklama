@@ -267,3 +267,15 @@ groups:
         annotations:
           summary: "Отклонены запросы к административным маршрутам за 5 минут."
           value: '{{ printf "%.0f" $value }}'
+      - alert: RiskMonitorStale
+        expr: time() - dealdo_monitor_last_success_seconds{service="risk"} > 300
+        for: 1m
+        labels: {severity: critical, channel: security}
+        annotations:
+          summary: "Проверка действий пользователей остановилась. Проверьте таймер dealdo-risk и доставку."
+      - alert: SentryPollStale
+        expr: time() - dealdo_monitor_last_success_seconds{service="sentry-issues"} > 600
+        for: 1m
+        labels: {severity: warning, channel: sentry}
+        annotations:
+          summary: "Больше 10 минут нет успешного опроса Sentry. Проверьте таймер dealdo-issues."
