@@ -20,7 +20,7 @@ def validate(response, path):
         return f"HTTP {response.status}, expected {expected}"
     if path == "/api/user":
         return None
-    limit = 2 * 1024 * 1024 if path in HTML else 16384
+    limit = 2 * 1024 * 1024 if path in HTML or path == "/api/home" else 16384
     body = response.read(limit + 1)
     if len(body) > limit or response.length not in (0, None):
         return "oversized or truncated response"
@@ -29,9 +29,17 @@ def validate(response, path):
         if mime != "text/html" or b"<html" not in body.lower() or HTML[path] not in body:
             return "missing page marker"
     else:
-        field = "status" if path == "/healthz" else "database"
         data = json.loads(body)
-        if mime != "application/json" or not isinstance(data, dict) or data.get(field) != "ok":
+        if mime != "application/json" or not isinstance(data, dict):
+            return "invalid JSON response"
+        if path == "/api/home":
+            if not all(isinstance(data.get(key), list) for key in ("categories", "businessPlans", "creatorPlans", "faq")):
+                return "invalid home data"
+        elif path == "/api/auth/config":
+            if not (isinstance(data.get("csrfToken"), str) and data["csrfToken"]
+                    and all(type(data.get(key)) is bool for key in ("email", "google"))):
+                return "invalid auth config"
+        elif data.get("status" if path == "/healthz" else "database") != "ok":
             return "unhealthy JSON"
     return None
 
@@ -54,7 +62,7 @@ def fetch(target):
 def run(env, grafana=False):
     targets = []
     if env != "grafana":
-        targets = [(HOSTS[env], path) for path in ("/healthz", "/", "/login")]
+        targets = [(HOSTS[env], path) for path in ("/healthz", "/", "/login", "/api/home", "/api/auth/config")]
     if grafana or env == "grafana":
         targets += [(GRAFANA, "/api/health"), (GRAFANA, "/api/user")]
     # Retry a complete round to require a consistent healthy result.
@@ -68,6 +76,10 @@ def run(env, grafana=False):
                 return 0
             for (host, path), error in errors.items():
                 print(f"Attempt {attempt} {host}{path}: {error}")
+    if os.getenv("GITHUB_OUTPUT"):
+        # Export only fixed paths from the last round, never response bodies or headers.
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("failed_paths=" + ",".join(path for _, path in errors), file=out)
     return 1
 
 

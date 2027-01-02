@@ -55,6 +55,19 @@ def message(env, state):
     run = os.getenv("GITHUB_RUN_ID", "")
     if re.fullmatch(r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+", repo) and re.fullmatch(r"[1-9][0-9]{0,19}", run):
         text += f"\nhttps://github.com/{repo}/actions/runs/{run}"
+    if state == "down":
+        allowed = ("/api/health", "/api/user") if env == "grafana" else (
+            "/healthz", "/", "/login", "/api/home", "/api/auth/config")
+        paths = os.getenv("FAILED_PATHS", "").split(",")
+        failed = [path for path in allowed if path in paths]
+        if failed:
+            text += "\nНе прошли проверки GET " + ", ".join(failed)
+    if env == "grafana":
+        text += "\nhttps://grafana.dealdo.site/login"
+    else:
+        text += f"\nhttps://grafana.dealdo.site/d/dealdo-dev?var-env={env}&from=now-1h&to=now"
+        if state == "down":
+            text += f"\nhttps://grafana.dealdo.site/d/dealdo-http?var-env={env}&from=now-1h&to=now"
     payload = {"text": text, "link_preview_options": {"is_disabled": True}}
     if topic:
         if not re.fullmatch(r"[1-9][0-9]{0,9}", topic) or int(topic) > 2147483647:
@@ -66,10 +79,10 @@ def message(env, state):
 def send(env, state):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat = os.environ.get("TELEGRAM_CHAT_ID", "")
-    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token) or not re.fullmatch(r"-?[1-9][0-9]*", chat):
+    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token) or not re.fullmatch(r"-?[1-9][0-9]{0,15}", chat):
         return False
     payload = message(env, state)
-    if not payload:
+    if not payload or (chat.startswith("-") and "message_thread_id" not in payload):
         return False
     # Fixed authority, no redirects and no untrusted error or response text.
     body = json.dumps({"chat_id": chat, **payload}).encode()
@@ -82,7 +95,13 @@ def send(env, state):
             if response.status != 200:
                 return False
             data = json.loads(response.read(65536))
-            return isinstance(data, dict) and data.get("ok") is True
+            if not isinstance(data, dict) or data.get("ok") is not True:
+                return False
+            msg = data.get("result")
+            return (isinstance(msg, dict) and isinstance(msg.get("chat"), dict)
+                    and msg["chat"].get("id") == int(chat)
+                    and msg.get("message_thread_id") == payload.get("message_thread_id")
+                    and type(msg.get("message_id")) is int and msg["message_id"] > 0)
     except (OSError, http.client.HTTPException, ValueError, RecursionError):
         return False
 
@@ -93,7 +112,8 @@ if __name__ == "__main__":
     parser.add_argument("--state", required=True, choices=(*STATES, "deployment", "test"))
     parser.add_argument("--optional", action="store_true", help="skip when neither secret is set")
     args = parser.parse_args()
-    if args.optional and not os.getenv("TELEGRAM_BOT_TOKEN") and not os.getenv("TELEGRAM_CHAT_ID"):
+    if args.optional and not any(os.getenv(key) for key in
+                                 ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TG_TOPIC_DEPLOY")):
         print("Telegram is not configured")
     elif not send(args.env, args.state):
         raise SystemExit("Telegram notification failed. Check credentials, topic and API availability")
