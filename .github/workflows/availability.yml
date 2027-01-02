@@ -1,0 +1,103 @@
+name: DealDo availability
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_notifications:
+        description: Send a Telegram test to DEV after a successful DEV probe
+        type: boolean
+        default: false
+  push:
+    paths: ['.github/workflows/availability.yml', 'deploy/ops/external/**']
+  pull_request:
+    paths: ['.github/workflows/availability.yml', 'deploy/ops/external/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - run: python3 -m unittest discover -s deploy/ops/external
+      - name: Verify public endpoints without secrets
+        env:
+          CHECK_GRAFANA: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.UPTIME_GRAFANA != 'false' }}
+        run: python3 -I deploy/ops/external/check.py --env dev
+
+  probe:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    name: probe-${{ matrix.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: >-
+          ${{ fromJSON(format('["dev"{0}{1}]',
+              vars.PROD_ENABLED == 'true' && ',"prod"' || '',
+              vars.UPTIME_GRAFANA != 'false' && ',"grafana"' || '')) }}
+    concurrency: dealdo-availability-${{ matrix.stage }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - id: website
+        name: HTTPS and page checks
+        env:
+          STAGE: ${{ matrix.stage }}
+        run: python3 -I deploy/ops/external/check.py --env "$STAGE"
+      - name: Determine state transition
+        id: transition
+        if: >-
+          always() && !(github.event_name == 'workflow_dispatch' && inputs.test_notifications) &&
+          (steps.website.outcome == 'failure' || steps.website.outcome == 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.website.outcome }}
+          STAGE: ${{ matrix.stage }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          previous=$(gh api --method GET "$api/workflows/availability.yml/runs" -f event=schedule -f status=completed -F per_page=1 --jq '.workflow_runs[0].id // empty') || previous=
+          last=
+          delivery=
+          if [[ $previous =~ ^[0-9]+$ ]]; then
+            query='.jobs[] | select(.name=="probe-'"$STAGE"'") | .steps |
+              (map({key: .name, value: .conclusion}) | from_entries) |
+              [.["HTTPS and page checks"] // "unknown", .["Telegram delivery"] // .["Optional separate Telegram receiver"] // "unknown"] | join(" ")'
+            summary=$(gh api "$api/runs/$previous/jobs" --jq "$query") || summary=
+            read -r last delivery <<< "$summary"
+          fi
+          # Never treat a failed Telegram step as a delivered transition.
+          if [[ $RESULT == failure && ($last != failure || ($delivery != success && $delivery != skipped)) ]]; then
+            echo state=down >> "$GITHUB_OUTPUT"
+          elif [[ $RESULT == success && ($last == failure || ($last == success && $delivery == failure)) ]]; then
+            echo state=recovered >> "$GITHUB_OUTPUT"
+          fi
+      - name: Telegram delivery
+        if: always() && steps.transition.outputs.state != ''
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.UPTIME_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.UPTIME_CHAT_ID }}
+          TG_TOPIC_DEV: ${{ vars.TG_TOPIC_DEV }}
+          TG_TOPIC_CRITICAL: ${{ vars.TG_TOPIC_CRITICAL }}
+          STAGE: ${{ matrix.stage }}
+          STATE: ${{ steps.transition.outputs.state }}
+          FAILED_PATHS: ${{ steps.website.outputs.failed_paths }}
+        run: python3 -I deploy/ops/external/notify.py --env "$STAGE" --state "$STATE"
+      - name: Test Telegram delivery to DEV
+        if: >-
+          ((github.event_name == 'workflow_dispatch' && inputs.test_notifications) ||
+           (github.event_name == 'push' && steps.transition.outputs.state == '')) &&
+          matrix.stage == 'dev' && steps.website.outcome == 'success'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.UPTIME_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.UPTIME_CHAT_ID }}
+          TG_TOPIC_DEV: ${{ vars.TG_TOPIC_DEV }}
+        run: python3 -I deploy/ops/external/notify.py --env dev --state test

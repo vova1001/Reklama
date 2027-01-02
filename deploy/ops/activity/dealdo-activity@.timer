@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for completed DealDo %i activity days and retry pending deliveries
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

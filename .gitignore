@@ -1,7 +1,7 @@
 .env
 node_modules/
 dist/
-.astro/
+
 backend/certs/*
 frontend/certs/*
 !backend/certs/.gitkeep
@@ -9,3 +9,16 @@ frontend/certs/*
 frontend/test-results/
 frontend/playwright-report/
 *.out
+
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Runtime only, kept outside the git checkout on the VPS
+.sentry-dsn
+deploy/ops/telegram.token
+deploy/ops/telegram.chat
+deploy/ops/alerts/
+deploy/ops/data/
+
+deploy/ops/telegram.topics

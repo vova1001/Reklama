@@ -1,0 +1,7 @@
+.env
+alerts/
+data/
+telegram.token
+telegram.chat
+__pycache__/
+images.yml

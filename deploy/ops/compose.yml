@@ -1,0 +1,80 @@
+name: dealdo-ops
+x-default: &default
+  restart: unless-stopped
+  logging: {driver: local, options: {max-size: 10m, max-file: "3"}}
+  security_opt: ["no-new-privileges:true"]
+  cpus: 0.30
+  networks: [metrics]
+services:
+  grafana:
+    <<: *default
+    image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    mem_limit: 512m
+    ports: ["127.0.0.1:13000:3000"]
+    networks: [metrics, entry]
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.dealdo.site/
+      GF_SERVER_DOMAIN: grafana.dealdo.site
+      GF_SECURITY_ADMIN_USER: techlead
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
+      GF_SECURITY_SECRET_KEY__FILE: /run/secrets/grafana-key
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      GF_SECURITY_STRICT_TRANSPORT_SECURITY: "true"
+      GF_SECURITY_DISABLE_BRUTE_FORCE_LOGIN_PROTECTION: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_AUTH_LOGIN_MAXIMUM_INACTIVE_LIFETIME_DURATION: 12h
+      GF_AUTH_LOGIN_MAXIMUM_LIFETIME_DURATION: 7d
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /boards/dealdo.json
+    volumes:
+      - ./data/keyfiles/admin:/run/secrets/grafana-password:ro
+      - ./data/keyfiles/signing:/run/secrets/grafana-key:ro
+      - grafana:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/boards:ro
+  prometheus:
+    <<: *default
+    image: prom/prometheus:v3.5.1
+    mem_limit: 512m
+    command: ["--config.file=/etc/prometheus/prom.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=15d","--storage.tsdb.retention.size=2GB"]
+    volumes: ["./prom.yml:/etc/prometheus/prom.yml:ro","./rules.yml:/etc/prometheus/rules.yml:ro","prom:/prometheus"]
+  node:
+    <<: *default
+    image: prom/node-exporter:v1.10.2
+    mem_limit: 96m
+    command: ["--collector.disable-defaults","--collector.cpu","--collector.meminfo","--collector.loadavg","--collector.time","--collector.vmstat","--collector.vmstat.fields=^oom_kill$$","--collector.textfile","--collector.textfile.directory=/metrics"]
+    volumes: ["./data/metrics:/metrics:ro"]
+  loki:
+    <<: *default
+    image: grafana/loki@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    mem_limit: 512m
+    command: ["-config.file=/etc/loki/ops.yml"]
+    volumes: ["./loki.yml:/etc/loki/ops.yml:ro","logs:/loki"]
+  alloy:
+    <<: *default
+    image: grafana/alloy@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    mem_limit: 192m
+    command: ["run","--disable-reporting","--storage.path=/var/lib/alloy","/etc/alloy/config.alloy"]
+    volumes: ["./config.alloy:/etc/alloy/config.alloy:ro","./data/events:/events:ro","positions:/var/lib/alloy"]
+  alertmanager:
+    <<: *default
+    image: prom/alertmanager:v0.28.1
+    mem_limit: 128m
+    networks: [metrics, notifications]
+    volumes: ["./alerts:/etc/alertmanager:ro","alerts:/alertmanager"]
+networks:
+  metrics: {internal: true}
+  entry: {}
+  notifications: {}
+volumes:
+  grafana:
+  prom:
+  logs:
+  positions:
+  alerts:

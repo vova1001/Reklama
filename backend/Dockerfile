@@ -1,6 +1,6 @@
 # API «Охват». REGISTRY — откуда брать базовые образы (по умолчанию Docker Hub).
 ARG REGISTRY=docker.io/library
-FROM ${REGISTRY}/golang:1.25-alpine AS build
+FROM ${REGISTRY}/golang:1.27-alpine AS build
 ENV CGO_ENABLED=0
 WORKDIR /src
 # Необязательные доп. сертификаты (корпоративный прокси): положите *.crt в backend/certs/.
@@ -13,7 +13,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server && \
     go build -trimpath -ldflags="-s -w" -o /out/faketelegram ./cmd/faketelegram
 
 # Тесты (make test): -race нужен cgo — образ Debian с gcc; в итоговый образ не попадает.
-FROM ${REGISTRY}/golang:1.25 AS test
+FROM ${REGISTRY}/golang:1.27 AS test
 ENV CGO_ENABLED=1
 WORKDIR /src
 COPY certs/ /tmp/certs/
@@ -22,7 +22,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 
-FROM ${REGISTRY}/alpine:3.20
+FROM ${REGISTRY}/alpine:3.23
 RUN adduser -D -u 10001 app
 COPY --from=build /out/server /out/faketelegram /usr/local/bin/
 USER app

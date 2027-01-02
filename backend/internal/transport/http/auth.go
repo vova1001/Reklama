@@ -59,7 +59,7 @@ func (s *Server) postEmailVerify(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.loggedIn(w, res)
+	s.loggedIn(w, r, res)
 }
 
 // POST /api/auth/telegram — данные Telegram Login (подписанные Telegram).
@@ -85,7 +85,7 @@ func (s *Server) postTelegram(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.loggedIn(w, res)
+	s.loggedIn(w, r, res)
 }
 
 // POST /api/auth/telegram/bot/start — ссылка на бота; секрет браузера — в httpOnly-cookie (только этот браузер
@@ -130,6 +130,7 @@ func (s *Server) postBotStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.clearCookie(w, botCookie, botCookiePath)
+	markActor(r, res.User.ID)
 	s.setSession(w, res.Token, res.ExpiresAt)
 	u := toUserDTO(res.User)
 	writeJSON(w, http.StatusOK, botStatusDTO{Status: string(service.BotLoginDone), User: &u, Next: nextPath(res.User), Created: res.Created})
@@ -190,6 +191,7 @@ func (s *Server) getGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?error=google", http.StatusSeeOther)
 		return
 	}
+	markActor(r, res.User.ID)
 	s.setSession(w, res.Token, res.ExpiresAt)
 	http.Redirect(w, r, nextPath(res.User), http.StatusSeeOther)
 }
@@ -197,6 +199,11 @@ func (s *Server) getGoogleCallback(w http.ResponseWriter, r *http.Request) {
 // POST /api/auth/logout — выход: сессия удаляется в базе, cookie стирается.
 func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
+		if s.opt.Activity != nil {
+			if u, err := s.auth.Session(r.Context(), c.Value); err == nil {
+				markActor(r, u.ID)
+			}
+		}
 		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
 			s.fail(w, r, err)
 			return
@@ -207,7 +214,8 @@ func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 // loggedIn — сессия в cookie и ответ «кто вошёл и куда дальше».
-func (s *Server) loggedIn(w http.ResponseWriter, res service.LoginResult) {
+func (s *Server) loggedIn(w http.ResponseWriter, r *http.Request, res service.LoginResult) {
+	markActor(r, res.User.ID)
 	s.setSession(w, res.Token, res.ExpiresAt)
 	writeJSON(w, http.StatusOK, loginDTO{User: toUserDTO(res.User), Next: nextPath(res.User), Created: res.Created})
 }

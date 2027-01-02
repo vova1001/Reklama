@@ -2,7 +2,7 @@
 // удаление, перестановка, обрезка аватара и обложки. Тип и размер проверяются до отправки (понятная ошибка у фото),
 // окончательно — на сервере (по содержимому). Фото попадает в задание или анкету их сохранением.
 import type { components } from '../../lib/api.gen';
-import { csrfToken } from '../../lib/client';
+import { ConfigFailure, csrfToken, serverFailure } from '../../lib/client';
 import { toast } from '../../lib/ui';
 import { cropDialog, type Crop } from './crop';
 import { appear, h, ic, vanish } from './dom';
@@ -190,13 +190,19 @@ export class Uploader {
     };
     xhr.onerror = () => fail('Нет связи');
     xhr.ontimeout = () => fail('Слишком долго');
+    const serverError = (msg: string) => {
+      fail('Не загрузилось');
+      toast(msg);
+    };
     xhr.onload = () => {
-      let body: { id?: string; thumb?: string; src?: string; large?: string; error?: { message: string } } = {};
+      let body: { id?: string; thumb?: string; src?: string; large?: string; error?: { message: string; code?: string } } = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
         /* не JSON — общая ошибка ниже */
       }
+      const failure = serverFailure(xhr.status, xhr.getResponseHeader('X-Support-ID'), body?.error?.code);
+      if (failure) return serverError(failure);
       if (xhr.status === 401) return location.assign('/login');
       if (xhr.status !== 201 || !body.id) return fail(body.error?.message ?? 'Не загрузилось');
       finish();
@@ -212,6 +218,6 @@ export class Uploader {
       xhr.timeout = 120_000;
       xhr.setRequestHeader('X-CSRF-Token', tok);
       xhr.send(form);
-    }, () => fail('Нет связи'));
+    }, (e) => e instanceof ConfigFailure ? serverError(e.message) : fail('Нет связи'));
   }
 }

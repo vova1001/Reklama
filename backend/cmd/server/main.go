@@ -18,16 +18,17 @@ import (
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 
+	"ohvat/backend/internal/activity"
 	"ohvat/backend/internal/config"
 	"ohvat/backend/internal/domain"
 	"ohvat/backend/internal/gateway/google"
 	"ohvat/backend/internal/gateway/imaging"
-	"ohvat/backend/internal/gateway/keepalive"
 	"ohvat/backend/internal/gateway/mail"
 	"ohvat/backend/internal/gateway/platforms/httpx"
 	tgverify "ohvat/backend/internal/gateway/platforms/telegram"
 	"ohvat/backend/internal/gateway/platforms/youtube"
 	"ohvat/backend/internal/gateway/qrcode"
+	"ohvat/backend/internal/gateway/sentry"
 	"ohvat/backend/internal/gateway/storage"
 	tggw "ohvat/backend/internal/gateway/telegram"
 	"ohvat/backend/internal/logx"
@@ -85,7 +86,12 @@ func run(log *slog.Logger) error {
 		gp = google.New(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURL())
 	}
 
-	authRepo := repository.NewAuth(pool)
+	lims := newLimiters(ctx, cfg, log)
+	defer lims.close()
+	if cfg.RedisURL != "" && lims.rdb == nil {
+		return errors.New("для авторизации требуется подключение к Redis")
+	}
+	authRepo := repository.NewAuthWithRedis(pool, lims.rdb)
 	tgRepo := repository.NewTelegram(pool)
 
 	// бот Telegram: клиент Bot API → очередь отправки (лимиты Telegram) → уведомления и сервис бота
@@ -155,10 +161,6 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	// лимиты: Redis (REDIS_URL) — общие для всех серверов, при сбое Redis — в памяти; без Redis — в памяти
-	lims := newLimiters(ctx, cfg, log)
-	defer lims.close()
-
 	// черновики форм редактора: Redis (REDIS_URL), при сбое и без него — PostgreSQL
 	draftsPG := repository.NewDraftsPG(pool)
 	var draftStore service.DraftStore = draftsPG
@@ -175,6 +177,14 @@ func run(log *slog.Logger) error {
 		Origin: cfg.Origin(), SecureCookies: cfg.SecureCookies(),
 		APILimiter: lims.api, AuthLimiter: lims.auth, UserLimiter: lims.user, UploadLimiter: lims.upload, DraftLimiter: lims.draft,
 		AdminLimiter: lims.admin, MFALimiter: lims.mfa, ComplaintLimiter: lims.complaint,
+	}
+	events := activity.New(pool)
+	if os.Getenv("DEALDO_ACTIVITY_ENABLED") == "true" {
+		opts.Activity = events
+		log.Info("Activity journal enabled")
+	}
+	if reporter := sentry.Open(ctx, cfg.Origin(), log); reporter != nil {
+		opts.Reporter = reporter
 	}
 	if cfg.BotEnabled() {
 		bot = service.NewBot(service.BotDeps{Auth: auth, Users: authRepo, Chats: tgRepo, Messenger: outbox, Social: social, Log: log},
@@ -201,6 +211,22 @@ func run(log *slog.Logger) error {
 
 	// HTTP, очередь писем, очистка кодов и сессий, очистка лимитов — под одним контекстом; остановка — по сигналу
 	g, gctx := errgroup.WithContext(ctx)
+	// Только loopback контейнера. Недоступность телеметрии не останавливает API.
+	metrics := &http.Server{
+		Addr:              "127.0.0.1:9091",
+		Handler:           api.MetricsHandler(),
+		ReadHeaderTimeout: 3 * time.Second,
+		WriteTimeout:      5 * time.Second,
+		IdleTimeout:       10 * time.Second,
+	}
+	g.Go(func() error {
+		stopMetrics := context.AfterFunc(gctx, func() { _ = metrics.Close() })
+		defer stopMetrics()
+		if err := metrics.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Warn("метрики API недоступны", "err", err)
+		}
+		return nil
+	})
 	g.Go(func() error {
 		log.Info("сервер запущен", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -217,17 +243,13 @@ func run(log *slog.Logger) error {
 	if queue != nil {
 		g.Go(func() error { queue.Run(gctx); return nil })
 	}
+	g.Go(func() error { events.RunCleanup(gctx, log); return nil })
 	g.Go(func() error { auth.RunCleanup(gctx, 10*time.Minute); return nil })
 	g.Go(func() error { media.RunCleanup(gctx, time.Hour); return nil })
 	g.Go(func() error { tasks.RunExpiry(gctx, 5*time.Minute, log); return nil })
 	g.Go(func() error { drafts.RunCleanup(gctx, draftsPG, time.Hour, log); return nil })
 	g.Go(func() error { social.RunRefresher(gctx, 10*time.Minute); return nil })
 	g.Go(func() error { adm.review.Run(gctx); return nil })
-	if cfg.KeepAliveURL != "" { // самопинг через публичный адрес: бесплатный хостинг не усыпляет сервис
-		ka := service.KeepAlive{Prober: keepalive.New(cfg.KeepAliveURL), Every: 10 * time.Minute, Timeout: 30 * time.Second, Log: log}
-		g.Go(func() error { ka.Run(gctx); return nil })
-		log.Info("самопинг включён", "url", cfg.KeepAliveURL+"/healthz", "every", "10m")
-	}
 	for _, m := range lims.memory {
 		g.Go(func() error { m.Run(gctx, time.Minute); return nil })
 	}
@@ -261,17 +283,15 @@ func (l *limiters) close() {
 	}
 }
 
-// newLimiters — правила лимитов из настроек. REDIS_URL задан, но Redis недоступен при старте — сервер
-// запускается с лимитами в памяти (и пишет предупреждение), а не падает.
 func newLimiters(ctx context.Context, cfg config.Config, log *slog.Logger) *limiters {
 	out := &limiters{}
 	if cfg.RedisURL != "" {
 		rdb, err := ratelimit.Connect(ctx, cfg.RedisURL)
 		if err != nil {
-			log.Warn("лимиты: Redis недоступен — считаю в памяти процесса", "err", err)
+			log.Error("Redis недоступен", "err", err)
 		} else {
 			out.rdb = rdb
-			log.Info("лимиты: Redis")
+			log.Info("Redis: сессии, коды входа и лимиты")
 		}
 	}
 	mk := func(prefix string, r ratelimit.Rate) ratelimit.Limiter {
@@ -408,7 +428,7 @@ func (c userContent) Profiles(ctx context.Context, id int64) (domain.Profiles, e
 	return out, nil
 }
 
-// newBlobStore — где лежат файлы фото: S3-совместимое (MEDIA_STORE=s3) или PostgreSQL (на хостинге без диска).
+// newBlobStore — где лежат файлы фото: S3-совместимое (MEDIA_STORE=s3) или PostgreSQL.
 func newBlobStore(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) service.BlobStore {
 	if cfg.MediaStore == config.MediaS3 {
 		log.Info("фото: S3", "endpoint", cfg.StorageEndpoint, "bucket", cfg.StorageBucket)

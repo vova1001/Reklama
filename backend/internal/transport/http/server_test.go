@@ -119,3 +119,68 @@ func TestRecover(t *testing.T) {
 		t.Errorf("паника → 500, получили %d", rec.Code)
 	}
 }
+
+func TestBrowserErrorCounter(t *testing.T) {
+	const origin = "https://dev.dealdo.site"
+	s := New(Services{}, Options{Origin: origin}).Routes()
+	for _, tc := range []struct {
+		source, body string
+		want         int
+	}{
+		{origin, "", 204},
+		{origin, "private", 400},
+		{"https://other.invalid", "", 400},
+		{"", "", 400},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/telemetry/js-error", strings.NewReader(tc.body))
+		req.Header.Set("Origin", tc.source)
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("got %d, want %d", rec.Code, tc.want)
+		}
+	}
+}
+
+type testReporter struct {
+	id, route, kind  string
+	line, col, count int
+	panicCaught      bool
+}
+
+func (c *testReporter) Browser(id, kind string, line, column int) {
+	c.count++
+	c.id, c.kind, c.line, c.col = id, kind, line, column
+}
+
+func (c *testReporter) Backend(id, method, route string, status int, panicCaught bool) {
+	c.count++
+	c.id, c.route, c.panicCaught = id, route, panicCaught
+}
+
+func TestPrivacyFilteredIncidents(t *testing.T) {
+	const origin = "https://dev.dealdo.site"
+	reporter := &testReporter{}
+	s := New(Services{Home: panicHome{}}, Options{Reporter: reporter, Origin: origin})
+	rec := do(t, s, http.MethodGet, "/api/home?secret=private")
+	if reporter.id != rec.Header().Get("X-Support-ID") || !reporter.panicCaught || reporter.route != "/api/home" {
+		t.Fatal("missing sanitized panic")
+	}
+	for signal, want := range map[string]int{
+		"TypeError:8:24": 204, "private:0:0": 400, "Error:-1:0": 400, "RangeError:1:123456789": 400,
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/telemetry/js-error", nil)
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-DealDo-Error", signal)
+		result := serve(s, r)
+		if result.Code != want {
+			t.Fatalf("status %d, want %d", result.Code, want)
+		}
+		if want == 204 && reporter.id != result.Header().Get("X-Support-ID") {
+			t.Fatal("bad reference")
+		}
+	}
+	if reporter.count != 2 || reporter.kind != "TypeError" || reporter.line != 8 || reporter.col != 24 {
+		t.Fatal("unexpected browser submission")
+	}
+}

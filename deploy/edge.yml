@@ -1,0 +1,15 @@
+services:
+  edge:
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    cpus: 0.50
+    mem_limit: 256m
+    logging: {driver: local}
+    volumes:
+      - ./routes:/etc/caddy:ro
+      - certs:/data
+      - config:/config
+volumes:
+  certs:
+  config:

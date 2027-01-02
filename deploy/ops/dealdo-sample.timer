@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample DealDo DEV + PROD and host status
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=60
+AccuracySec=3
+
+[Install]
+WantedBy=timers.target

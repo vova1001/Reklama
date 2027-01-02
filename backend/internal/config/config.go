@@ -1,4 +1,4 @@
-// Package config — настройки сервера только из переменных окружения (список — .env.example и render.yaml).
+// Package config — настройки сервера только из переменных окружения (список — .env.example).
 package config
 
 import (
@@ -84,10 +84,6 @@ type Config struct {
 	DraftRPS      float64 // RATE_LIMIT_DRAFT_RPS — сохранений черновика в секунду на пользователя, 2
 	DraftBurst    int     // RATE_LIMIT_DRAFT_BURST, 30
 	Moderation    string  // MODERATION_MODE: auto (сразу публикуется) | manual (ждёт модератора), auto
-
-	// KEEPALIVE_URL — публичный адрес сайта для самопинга (GET …/healthz раз в 10 минут через прокси хостинга,
-	// чтобы бесплатный сервис не засыпал); пусто — выключено.
-	KeepAliveURL string
 
 	MediaStore      string  // MEDIA_STORE: postgres | s3 (postgres)
 	StorageEndpoint string  // STORAGE_ENDPOINT — https://… (R2, Яндекс Object Storage, MinIO)
@@ -375,12 +371,6 @@ func load(get func(string) string) (Config, error) {
 	default:
 		errs = append(errs, errors.New("MEDIA_STORE: postgres или s3"))
 	}
-	c.KeepAliveURL = strings.TrimRight(strings.TrimSpace(get("KEEPALIVE_URL")), "/")
-	if c.KeepAliveURL != "" {
-		if u, err := url.Parse(c.KeepAliveURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || (u.Path != "" && u.Path != "/") {
-			errs = append(errs, errors.New("KEEPALIVE_URL: адрес вида https://example.ru без пути (обычно = PUBLIC_URL) или пусто"))
-		}
-	}
 	c.TokenEncKey = strings.TrimSpace(get("TOKEN_ENC_KEY"))
 	c.TokenEncKeyOld = strings.TrimSpace(get("TOKEN_ENC_KEY_OLD"))
 	if c.TokenEncKey != "" && !validEncKey(c.TokenEncKey) {
@@ -456,7 +446,8 @@ func validSecret(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+		valid := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-'
+		if !valid {
 			return false
 		}
 	}
@@ -469,7 +460,8 @@ func validBotName(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+		valid := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
+		if !valid {
 			return false
 		}
 	}

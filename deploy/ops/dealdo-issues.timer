@@ -1,0 +1,9 @@
+[Unit]
+Description=Poll configured DealDo Sentry projects
+
+[Timer]
+OnCalendar=*-*-* *:00/2:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

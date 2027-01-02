@@ -1,0 +1,484 @@
+rule_files: [/etc/prometheus/rules.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_http_duration_seconds_count{env="prod",route="/api/tasks"}'
+        values: '0+100x10'
+      - series: 'dealdo_backend_5xx_total{env="prod"}'
+        values: '0+8x10'
+      - series: 'dealdo_http_duration_seconds_count{env="dev",route="/api/tasks"}'
+        values: '0+1x10'
+      - series: 'dealdo_backend_5xx_total{env="dev"}'
+        values: '0+1x10'
+      - series: 'dealdo_backup_seconds{env="dev"}'
+        values: '0+0x10'
+      - series: 'dealdo_integration_configured{env="dev",service="restic"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: {env: prod, severity: critical}
+            exp_annotations:
+              summary: "Свыше 5% ответов API за 5 минут с ошибками 5xx."
+              value: "8.0%"
+      - eval_time: 8m
+        alertname: ProdBackupDisabled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ActivityExportFailed
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_activity_record_failures{env="dev"}'
+        values: '0 2 0+0x8'
+      - series: 'dealdo_activity_record_failures{env="prod"}'
+        values: '0+0x10'
+      - series: 'dealdo_activity_export_failed{env="dev"}'
+        values: '0+0x10'
+      - series: 'dealdo_activity_export_failed{env="prod"}'
+        values: '0 1 1 0+0x7'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ActivityRecordFailed
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning}
+            exp_annotations:
+              summary: "За последние 5 минут были ошибки записи действий пользователей."
+              value: "2"
+      - eval_time: 2m
+        alertname: ActivityExportFailed
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Сбой ежедневной выгрузки журнала действий. Проверь службу dealdo-activity."
+              value: "1"
+      - eval_time: 8m
+        alertname: ActivityRecordFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ActivityExportFailed
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_http_requests_total{env="dev",route="/api/admin/users",status="403"}'
+        values: '0+4x10'
+      - series: 'dealdo_integration_configured{env="prod",service="restic"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AdminDeniedBurst
+        exp_alerts:
+          - exp_labels: {env: dev, severity: critical, channel: security}
+            exp_annotations:
+              summary: "Отклонены запросы к административным маршрутам за 5 минут."
+              value: "20"
+      - eval_time: 8m
+        alertname: ProdBackupDisabled
+        exp_alerts:
+          - exp_labels: {env: prod, severity: critical, service: restic, channel: backup}
+            exp_annotations:
+              summary: "В PROD не включено ежедневное резервное копирование."
+              value: "0.0"
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_monitor_last_success_seconds{env="dev",service="risk"}'
+        values: '0+0x12'
+      - series: 'dealdo_monitor_last_success_seconds{env="prod",service="risk"}'
+        values: '0+60x12'
+      - series: 'dealdo_monitor_last_success_seconds{env="prod",service="sentry-issues"}'
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RiskMonitorStale
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RiskMonitorStale
+        exp_alerts:
+          - exp_labels: {env: dev, service: risk, severity: critical, channel: security}
+            exp_annotations:
+              summary: "Проверка действий пользователей остановилась. Проверьте таймер dealdo-risk и доставку."
+      - eval_time: 12m
+        alertname: SentryPollStale
+        exp_alerts:
+          - exp_labels: {env: prod, service: sentry-issues, severity: warning, channel: sentry}
+            exp_annotations:
+              summary: "Больше 10 минут нет успешного опроса Sentry. Проверьте таймер dealdo-issues."
+  - name: Route errors with a new status series, also on a quiet route
+    interval: 1m
+    input_series:
+      - series: 'dealdo_http_requests_total{env="dev",method="GET",route="/api/tasks/{id}",status="500"}'
+        values: '_ 1 1 2 3 3+0x9'
+      - series: 'dealdo_route_5xx_5m{env="dev",method="GET",route="/api/tasks/{id}"}'
+        values: '_ 1 1 2 3 3 2 2 1 stale'
+      - series: 'dealdo_http_requests_total{env="prod",method="GET",route="/api/tasks/{id}",status="404"}'
+        values: '0+100x14'
+      - series: 'dealdo_http_requests_total{env="dev",method="PATCH",route="/api/tasks/{id}",status="200"}'
+        values: '0+100x14'
+      - series: 'dealdo_backend_5xx_total{env="dev"}'
+        values: '0 1 1 2 3 3+0x9'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Route5xx
+        exp_alerts:
+          - exp_labels: {env: dev, method: GET, route: "/api/tasks/{id}", severity: warning}
+            exp_annotations:
+              summary: "На маршруте API за последние 5 минут был ответ 5xx. Проверь журнал запросов."
+      - eval_time: 3m
+        alertname: Route5xxBurst
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: Route5xxBurst
+        exp_alerts:
+          - exp_labels: {env: dev, method: GET, route: "/api/tasks/{id}", severity: critical}
+            exp_annotations:
+              summary: "За 5 минут на одном маршруте API зафиксировано не менее трёх ответов 5xx."
+      - eval_time: 4m
+        alertname: BackendErrors
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: Route5xx
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: Route5xxBurst
+        exp_alerts: []
+  - name: Use counters when logs are missing and distinguish environments
+    interval: 1m
+    input_series:
+      - series: 'dealdo_http_requests_total{env="prod",method="POST",route="/api/auth/email",status="503"}'
+        values: '0 1 1 2 3 3'
+      - series: 'dealdo_http_requests_total{env="prod",method="POST",route="/api/auth/email",status="500"}'
+        values: '0 1 1 1 1 1'
+      - series: 'dealdo_observed_5xx{env="dev"}'
+        values: '0 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: Route5xxBurst
+        exp_alerts:
+          - exp_labels: {env: prod, method: POST, route: "/api/auth/email", severity: critical}
+            exp_annotations:
+              summary: "За 5 минут на одном маршруте API зафиксировано не менее трёх ответов 5xx."
+      - eval_time: 4m
+        alertname: BackendErrors
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning}
+            exp_annotations:
+              summary: "API вернул 5xx. Не удалось определить маршрут. Проверь журнал API."
+  - name: Shared VPS, unreachable service and datastore limits
+    interval: 1m
+    input_series:
+      - series: 'dealdo_live_up{env="prod",service="postgres-query"}'
+        values: '1 0 0 1+0x10'
+      - series: 'dealdo_disk_percent{env="dev"}'
+        values: '85+0x6 96+0x6'
+      - series: 'dealdo_disk_percent{env="prod"}'
+        values: '85+0x6 96+0x6'
+      - series: 'node_memory_MemAvailable_bytes'
+        values: '5+0x14'
+      - series: 'node_memory_MemTotal_bytes'
+        values: '100+0x14'
+      - series: 'node_cpu_seconds_total{cpu="0",mode="idle"}'
+        values: '0+3x14'
+      - series: 'node_vmstat_oom_kill'
+        values: '4 5+0x13'
+      - series: 'dealdo_db_connections{env="prod"}'
+        values: '85+0x14'
+      - series: 'dealdo_db_max_connections{env="prod"}'
+        values: '100+0x14'
+      - series: 'dealdo_redis_used_memory{env="dev"}'
+        values: '900+0x14'
+      - series: 'dealdo_redis_maxmemory{env="dev"}'
+        values: '1000+0x14'
+      - series: 'prometheus_notifications_dropped_total'
+        values: '0 1+0x13'
+      - series: 'alertmanager_notifications_failed_total{integration="telegram"}'
+        values: '0+1x14'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {env: prod, service: postgres-query, severity: critical}
+            exp_annotations:
+              summary: "Проверка сервиса не проходит более минуты."
+              value: "0.0"
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DiskFullSoon
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "На VPS занято более 80% диска."
+              value: "85.0%"
+      - eval_time: 8m
+        alertname: DiskCritical
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "На VPS занято более 95% диска."
+              value: "96.0%"
+      - eval_time: 6m
+        alertname: MemoryPressure
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Оперативная память VPS занята более чем на 90% в течение 5 минут."
+              value: "95.0%"
+      - eval_time: 12m
+        alertname: CPUHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Высокая нагрузка на процессор VPS более 10 минут."
+              value: "95.0%"
+      - eval_time: 1m
+        alertname: VPSOutOfMemory
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Ядро VPS завершило процесс из-за нехватки памяти. Проверь RAM и перезапуски контейнеров."
+      - eval_time: 11m
+        alertname: VPSOutOfMemory
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: DatabaseConnectionsHigh
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Занято более 80% подключений PostgreSQL."
+              value: "85.0%"
+      - eval_time: 4m
+        alertname: RedisMemoryHigh
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning}
+            exp_annotations:
+              summary: "Redis использует более 85% доступной памяти."
+              value: "90.0%"
+      - eval_time: 2m
+        alertname: PrometheusAlertingFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Prometheus пропускает проверки или уведомления. Проверь правила и связь с Alertmanager."
+      - eval_time: 10m
+        alertname: NotificationDeliveryFailed
+        exp_alerts:
+          - exp_labels: {integration: telegram, severity: warning}
+            exp_annotations:
+              summary: "Проверь доставку сообщений Alertmanager за последние 10 минут."
+              value: "10.0"
+  - name: A rehearsal is DEV only and always expires
+    interval: 15s
+    input_series:
+      - series: 'dealdo_delivery_probe{env="dev",service="test-aaa"}'
+        values: '120+0x9'
+      - series: 'dealdo_delivery_probe{env="prod",service="test-bbb"}'
+        values: '120+0x9'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: DealDoDeliveryTest
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning, method: GET, route: /api/home, service: test-aaa}
+            exp_annotations:
+              summary: "🧪 Учебная проверка оповещений о 5xx. Ошибку на сайте не вызывали."
+      - eval_time: 2m
+        alertname: DealDoDeliveryTest
+        exp_alerts: []
+  - name: Collector heartbeats, VPS containers and certificates
+    interval: 1m
+    input_series:
+      - series: 'dealdo_sample_seconds{env="dev"}'
+        values: '0+0x5'
+      - series: 'dealdo_live_seconds{env="dev"}'
+        values: '0+0x5'
+      - series: 'up{instance="loki:3100"}'
+        values: '0+0x5'
+      - series: 'dealdo_memory_percent{env="dev",service="backend"}'
+        values: '91+0x5'
+      - series: 'dealdo_container_restarts_total{env="dev",service="backend"}'
+        values: '0+1x5'
+      - series: 'dealdo_certificate_days{env="prod"}'
+        values: '10+0x5'
+      - series: 'dealdo_log_window_full{env="dev",service="backend"}'
+        values: '1+0x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CollectorStale
+        exp_alerts:
+          - exp_labels: {env: dev, severity: critical}
+            exp_annotations:
+              summary: "Нет свежих проверок сервисов. Проверь dealdo-sample.timer."
+              value: "300.0"
+      - eval_time: 5m
+        alertname: LiveCollectorStale
+        exp_alerts:
+          - exp_labels: {env: dev, severity: critical}
+            exp_annotations:
+              summary: "Нет свежих метрик API. Проверь dealdo-live.timer."
+              value: "300.0"
+      - eval_time: 5m
+        alertname: MonitoringTargetDown
+        exp_alerts:
+          - exp_labels: {instance: loki:3100, severity: warning}
+            exp_annotations:
+              summary: "Сбой сбора метрик. Проверь loki:3100."
+              value: "0.0"
+      - eval_time: 5m
+        alertname: ContainerMemoryHigh
+        exp_alerts:
+          - exp_labels: {env: dev, service: backend, severity: warning}
+            exp_annotations:
+              summary: "Контейнер использует более 90% лимита памяти."
+              value: "91.0%"
+      - eval_time: 5m
+        alertname: RestartLoop
+        exp_alerts:
+          - exp_labels: {env: dev, service: backend, severity: warning}
+            exp_annotations:
+              summary: "Контейнер часто перезапускается за 15 минут."
+              value: "5"
+      - eval_time: 5m
+        alertname: TLSExpiry
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "До окончания срока сертификата осталось меньше 14 дней."
+              value: "10.0 дн."
+      - eval_time: 5m
+        alertname: LogWindowFull
+        exp_alerts:
+          - exp_labels: {env: dev, service: backend, severity: warning}
+            exp_annotations:
+              summary: "Достигнут лимит чтения журнала. Возможен пропуск части событий."
+              value: "1.0"
+  - name: Database, Redis, failed and overdue backups
+    interval: 1m
+    input_series:
+      - series: 'dealdo_redis_evicted_keys{env="dev"}'
+        values: '0+1x5'
+      - series: 'dealdo_db_lock_waits{env="prod"}'
+        values: '2+0x5'
+      - series: 'dealdo_db_deadlocks{env="prod"}'
+        values: '0+1x5'
+      - series: 'dealdo_backup_failed{env="dev"}'
+        values: '1+0x5'
+      - series: 'dealdo_backup_seconds{env="prod"}'
+        values: '-90100+0x5'
+      - series: 'dealdo_integration_configured{env="prod",service="restic"}'
+        values: '1+0x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RedisErrors
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning}
+            exp_annotations:
+              summary: "Ошибки Redis или вытеснение ключей за 5 минут."
+              value: "5"
+      - eval_time: 5m
+        alertname: DatabaseLockWait
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Запросы PostgreSQL ожидают блокировку дольше минуты."
+              value: "2"
+      - eval_time: 5m
+        alertname: DatabaseDeadlocks
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Обнаружены взаимные блокировки PostgreSQL за 5 минут."
+              value: "5"
+      - eval_time: 5m
+        alertname: BackupJobFailed
+        exp_alerts:
+          - exp_labels: {env: dev, severity: critical, channel: backup}
+            exp_annotations:
+              summary: "Последняя проверка резервной копии не прошла."
+              value: "1.0"
+      - eval_time: 5m
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning, channel: backup}
+            exp_annotations:
+              summary: "Последняя проверенная копия старше 25 часов или отсутствует."
+              value: "90400 с"
+  - name: Slow requests, authentication and browser errors
+    interval: 1m
+    input_series:
+      - series: 'dealdo_http_duration_seconds_count{env="prod",method="GET",route="/api/home"}'
+        values: '0+100x5'
+      - series: 'dealdo_http_duration_seconds_bucket{env="prod",method="GET",route="/api/home",le="1"}'
+        values: '0+0x5'
+      - series: 'dealdo_http_duration_seconds_bucket{env="prod",method="GET",route="/api/home",le="2.5"}'
+        values: '0+95x5'
+      - series: 'dealdo_http_duration_seconds_bucket{env="prod",method="GET",route="/api/home",le="+Inf"}'
+        values: '0+100x5'
+      - series: 'dealdo_http_requests_total{env="dev",method="POST",route="/api/auth/email/verify",status="401"}'
+        values: '0+10x5'
+      - series: 'dealdo_http_requests_total{env="prod",method="GET",route="/api/home",status="429"}'
+        values: '0+3x5'
+      - series: 'dealdo_browser_reports_total{env="prod"}'
+        values: '0+1x5'
+      - series: 'dealdo_sentry_failures{env="dev"}'
+        values: '0 1 0+0x3'
+      - series: 'dealdo_sentry_accepted{env="prod",service="javascript"}'
+        values: '0 1 0+0x3'
+      - series: 'dealdo_sentry_accepted{env="dev",service="javascript"}'
+        values: '0 1 0+0x3'
+      - series: 'dealdo_integration_configured{env="dev",service="SentryIssues"}'
+        values: '1+0x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SlowAPI
+        exp_alerts:
+          - exp_labels: {env: prod, method: GET, route: /api/home, severity: warning}
+            exp_annotations:
+              summary: "95-й процентиль времени ответа API выше одной секунды."
+              value: "2.5 с"
+      - eval_time: 5m
+        alertname: AccessDeniedBurst
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning, channel: security}
+            exp_annotations:
+              summary: "Всплеск отказов 401 или 403 за 5 минут."
+              value: "50"
+      - eval_time: 5m
+        alertname: LoginDeniedBurst
+        exp_alerts:
+          - exp_labels: {env: dev, method: POST, route: /api/auth/email/verify, severity: warning, channel: security}
+            exp_annotations:
+              summary: "Много отклонённых проверок входа или кодов за 5 минут."
+              value: "50"
+      - eval_time: 5m
+        alertname: ThrottleBurst
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning, channel: security}
+            exp_annotations:
+              summary: "Много ограничений частоты запросов за 5 минут."
+              value: "15"
+      - eval_time: 5m
+        alertname: BrowserErrors
+        exp_alerts:
+          - exp_labels: {env: prod, severity: warning}
+            exp_annotations:
+              summary: "Всплеск ошибок JavaScript за 5 минут."
+              value: "5"
+      - eval_time: 5m
+        alertname: SentryDeliveryFailed
+        exp_alerts:
+          - exp_labels: {env: dev, severity: warning, channel: sentry}
+            exp_annotations:
+              summary: "Ошибки отправки событий в Sentry за последние 5 минут."
+              value: "1.0"
+      - eval_time: 5m
+        alertname: SentryAccepted
+        exp_alerts:
+          - exp_labels: {env: prod, service: javascript, severity: warning, channel: sentry}
+            exp_annotations:
+              summary: "Sentry принял события. Открой проект и проверь группировку."
+              value: "1"

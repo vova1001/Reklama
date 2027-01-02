@@ -1,0 +1,84 @@
+name: CD DEV
+on:
+  push:
+    branches: [dev]
+permissions: { contents: read, packages: write }
+concurrency:
+  group: release-dev
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.VPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - name: Publish images for the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for part in backend frontend; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$part:sha-$GITHUB_SHA"
+            docker build -t "$image" "./$part"
+            docker push "$image"
+          done
+  release:
+    outputs:
+      code: ${{ steps.deliver.outputs.code }}
+    needs: publish
+    permissions: { contents: read, packages: read }
+    environment: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { persist-credentials: false }
+      - id: deliver
+        name: Deliver tested tree to development
+        env:
+          READ_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USERNAME: ${{ vars.DEPLOY_USER }}
+          HOST_KEYS: ${{ secrets.KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          code=0
+          bash deploy/send-release.sh dev || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
+      - name: Verify public DEV HTTPS, API and login page
+        run: bash deploy/check-dev-https.sh public
+
+  notify:
+    needs: [checks, publish, release]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
+      vars.VPS_ENABLED == 'true' &&
+      !cancelled() && (failure() || needs.release.result == 'success')
+    permissions: { contents: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/ops/external
+      - name: Report CD result to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.UPTIME_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.UPTIME_CHAT_ID }}
+          TG_TOPIC_DEPLOY: ${{ vars.TG_TOPIC_DEPLOY }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          RELEASE_CODE: ${{ needs.release.outputs.code }}
+        run: python3 -I deploy/ops/external/notify.py --env dev --state deployment --optional

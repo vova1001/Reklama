@@ -1,0 +1,317 @@
+groups:
+  - name: dealdo
+    rules:
+      - alert: CollectorStale
+        expr: |
+          absent(dealdo_sample_seconds{env="dev"}) or time() - dealdo_sample_seconds > 150
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Нет свежих проверок сервисов. Проверь dealdo-sample.timer."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: LiveCollectorStale
+        expr: |
+          (dealdo_enabled == 1 unless on(env) dealdo_live_seconds) or time() - dealdo_live_seconds > 60
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "Нет свежих метрик API. Проверь dealdo-live.timer."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: MonitoringTargetDown
+        expr: |
+          up == 0 or node_textfile_scrape_error > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Сбой сбора метрик. Проверь {{ $labels.instance }}."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: PrometheusAlertingFailed
+        expr: |
+          prometheus_notifications_alertmanagers_discovered == 0
+          or increase(prometheus_notifications_dropped_total[10m]) > 0
+          or increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+          or increase(prometheus_rule_group_iterations_missed_total[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus пропускает проверки или уведомления. Проверь правила и связь с Alertmanager."
+      - alert: ServiceDown
+        expr: |
+          dealdo_up == 0 or dealdo_live_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Проверка сервиса не проходит более минуты."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: DiskFullSoon
+        expr: |
+          max(dealdo_disk_percent) > 80
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "На VPS занято более 80% диска."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: DiskCritical
+        expr: |
+          max(dealdo_disk_percent) > 95
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "На VPS занято более 95% диска."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: MemoryPressure
+        expr: |
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Оперативная память VPS занята более чем на 90% в течение 5 минут."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: VPSOutOfMemory
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Ядро VPS завершило процесс из-за нехватки памяти. Проверь RAM и перезапуски контейнеров."
+      - alert: ContainerMemoryHigh
+        expr: |
+          dealdo_memory_percent > 90
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "Контейнер использует более 90% лимита памяти."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: CPUHigh
+        expr: |
+          100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Высокая нагрузка на процессор VPS более 10 минут."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: RestartLoop
+        expr: |
+          increase(dealdo_container_restarts_total[15m]) >= 3
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Контейнер часто перезапускается за 15 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: TLSExpiry
+        expr: |
+          dealdo_certificate_days < 14
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "До окончания срока сертификата осталось меньше 14 дней."
+          value: '{{ printf "%.1f" $value }} дн.'
+      # A new status series starts at one, so increase() alone loses the
+      # first error. Use the rolling log count and the counter as a fallback
+      # on truncated log windows. Never add two observations of the same 5xx.
+      - record: dealdo:route_5xx:5m
+        expr: |
+          max by (env, method, route) (
+            label_replace(dealdo_route_5xx_5m, "source", "logs", "", "")
+            or
+            floor(sum by (env, method, route) (
+              increase(dealdo_http_requests_total{status=~"5.."}[5m])
+            ))
+          )
+      - alert: Route5xx
+        expr: dealdo:route_5xx:5m > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "На маршруте API за последние 5 минут был ответ 5xx. Проверь журнал запросов."
+      - alert: Route5xxBurst
+        expr: dealdo:route_5xx:5m >= 3
+        labels: {severity: critical}
+        annotations:
+          summary: "За 5 минут на одном маршруте API зафиксировано не менее трёх ответов 5xx."
+      - alert: BackendErrors
+        expr: |
+          (increase(dealdo_backend_5xx_total[5m]) > 0 or max_over_time(dealdo_observed_5xx[5m]) > 0)
+          unless on (env) (dealdo:route_5xx:5m > 0)
+        labels: {severity: warning}
+        annotations:
+          summary: "API вернул 5xx. Не удалось определить маршрут. Проверь журнал API."
+      - alert: HighErrorRate
+        expr: |
+          100 * sum by(env) (increase(dealdo_backend_5xx_total[5m]))
+            / sum by(env) (increase(dealdo_http_duration_seconds_count[5m])) > 5
+          and on(env) sum by(env) (increase(dealdo_http_duration_seconds_count[5m])) >= 50
+          and on(env) sum by(env) (increase(dealdo_backend_5xx_total[5m])) >= 3
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Свыше 5% ответов API за 5 минут с ошибками 5xx."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: SlowAPI
+        expr: |
+          histogram_quantile(0.95, sum by(env,method,route,le) (
+            rate(dealdo_http_duration_seconds_bucket{route!="/api/auth/telegram/bot/status",route!~"/media/.*|/api/me/media.*"}[5m])
+          )) > 1 and on(env,method,route) increase(dealdo_http_duration_seconds_count[5m]) >= 20
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "95-й процентиль времени ответа API выше одной секунды."
+          value: '{{ printf "%.1f" $value }} с'
+      - alert: BackupStale
+        expr: |
+          (time() - dealdo_backup_seconds > 90000)
+          and on(env) (dealdo_integration_configured{service="restic"} == 1)
+        for: 5m
+        labels: {severity: warning, channel: backup}
+        annotations:
+          summary: "Последняя проверенная копия старше 25 часов или отсутствует."
+          value: '{{ printf "%.0f" $value }} с'
+      - alert: ProdBackupDisabled
+        expr: |
+          dealdo_integration_configured{env="prod",service="restic"} == 0
+        for: 5m
+        labels: {severity: critical, channel: backup}
+        annotations:
+          summary: "В PROD не включено ежедневное резервное копирование."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: BrowserErrors
+        expr: |
+          increase(dealdo_browser_reports_total[5m]) >= 5
+        labels: {severity: warning}
+        annotations:
+          summary: "Всплеск ошибок JavaScript за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: RedisMemoryHigh
+        expr: |
+          100 * dealdo_redis_used_memory / (dealdo_redis_maxmemory > 0) > 85
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Redis использует более 85% доступной памяти."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: RedisErrors
+        expr: |
+          increase(dealdo_redis_total_error_replies[5m]) > 0 or increase(dealdo_redis_evicted_keys[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Ошибки Redis или вытеснение ключей за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: DatabaseConnectionsHigh
+        expr: |
+          100 * dealdo_db_connections / dealdo_db_max_connections > 80
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Занято более 80% подключений PostgreSQL."
+          value: '{{ printf "%.1f" $value }}%'
+      - alert: DatabaseLockWait
+        expr: |
+          dealdo_db_lock_waits > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Запросы PostgreSQL ожидают блокировку дольше минуты."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: DatabaseDeadlocks
+        expr: |
+          increase(dealdo_db_deadlocks[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Обнаружены взаимные блокировки PostgreSQL за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: LogWindowFull
+        expr: |
+          dealdo_log_window_full > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Достигнут лимит чтения журнала. Возможен пропуск части событий."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: BackupJobFailed
+        expr: |
+          dealdo_backup_failed == 1
+        for: 1m
+        labels: {severity: critical, channel: backup}
+        annotations:
+          summary: "Последняя проверка резервной копии не прошла."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: ActivityRecordFailed
+        expr: |
+          max_over_time(dealdo_activity_record_failures[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "За последние 5 минут были ошибки записи действий пользователей."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: ActivityExportFailed
+        expr: |
+          dealdo_activity_export_failed == 1
+        labels: {severity: warning}
+        annotations:
+          summary: "Сбой ежедневной выгрузки журнала действий. Проверь службу dealdo-activity."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: SentryDeliveryFailed
+        expr: |
+          max_over_time(dealdo_sentry_failures[5m]) > 0
+        labels: {severity: warning, channel: sentry}
+        annotations:
+          summary: "Ошибки отправки событий в Sentry за последние 5 минут."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: SentryAccepted
+        expr: |
+          max_over_time(dealdo_sentry_accepted[5m]) > 0
+          unless on(env) (dealdo_integration_configured{service="SentryIssues"} == 1)
+        labels: {severity: warning, channel: sentry}
+        annotations:
+          summary: "Sentry принял события. Открой проект и проверь группировку."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: NotificationDeliveryFailed
+        expr: |
+          increase(alertmanager_notifications_failed_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Проверь доставку сообщений Alertmanager за последние 10 минут."
+          value: '{{ printf "%.1f" $value }}'
+      - alert: AccessDeniedBurst
+        expr: |
+          sum by(env) (increase(dealdo_http_requests_total{status=~"401|403"}[5m])) >= 50
+        labels: {severity: warning, channel: security}
+        annotations:
+          summary: "Всплеск отказов 401 или 403 за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: ThrottleBurst
+        expr: |
+          sum by(env) (increase(dealdo_http_requests_total{status="429"}[5m])) >= 15
+        labels: {severity: warning, channel: security}
+        annotations:
+          summary: "Много ограничений частоты запросов за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: LoginDeniedBurst
+        expr: |
+          sum by(env,method,route) (increase(dealdo_http_requests_total{route=~"/api/auth/email/verify|/api/auth/telegram|/api/admin/2fa/.*",status=~"400|401|403|422|429"}[5m])) >= 10
+        labels: {severity: warning, channel: security}
+        annotations:
+          summary: "Много отклонённых проверок входа или кодов за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: AdminDeniedBurst
+        expr: |
+          sum by(env) (increase(dealdo_http_requests_total{route=~"/api/admin/.*",status=~"401|403|429"}[5m])) >= 10
+        labels: {severity: critical, channel: security}
+        annotations:
+          summary: "Отклонены запросы к административным маршрутам за 5 минут."
+          value: '{{ printf "%.0f" $value }}'
+      - alert: RiskMonitorStale
+        expr: time() - dealdo_monitor_last_success_seconds{service="risk"} > 300
+        for: 1m
+        labels: {severity: critical, channel: security}
+        annotations:
+          summary: "Проверка действий пользователей остановилась. Проверьте таймер dealdo-risk и доставку."
+      - alert: SentryPollStale
+        expr: time() - dealdo_monitor_last_success_seconds{service="sentry-issues"} > 600
+        for: 1m
+        labels: {severity: warning, channel: sentry}
+        annotations:
+          summary: "Больше 10 минут нет успешного опроса Sentry. Проверьте таймер dealdo-issues."
+  - name: dealdo-drill
+    rules:
+      # Dedicated time-bounded gauge. Never modify real API/VPS counters.
+      - alert: DealDoDeliveryTest
+        expr: dealdo_delivery_probe{env="dev"} > time()
+        labels: {severity: warning, method: GET, route: /api/home}
+        annotations:
+          summary: "🧪 Учебная проверка оповещений о 5xx. Ошибку на сайте не вызывали."

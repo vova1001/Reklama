@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample DealDo DEV + PROD fast metrics
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=15
+AccuracySec=1
+
+[Install]
+WantedBy=timers.target

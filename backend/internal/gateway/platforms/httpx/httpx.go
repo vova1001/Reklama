@@ -82,7 +82,7 @@ func (c *Client) Allowed(u *url.URL) bool {
 	if u == nil || u.User != nil {
 		return false
 	}
-	if u.Scheme != "https" && !(c.http && u.Scheme == "http") {
+	if u.Scheme != "https" && (!c.http || u.Scheme != "http") {
 		return false
 	}
 	return c.hosts[strings.ToLower(u.Host)]
@@ -117,7 +117,7 @@ func (c *Client) Do(req *http.Request) (Response, error) {
 	if err != nil {
 		return Response{}, fmt.Errorf("%w: %s %s: %w", service.ErrSocialUnavailable, req.Method, req.URL.Host, clean(err))
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, MaxResponse))
 	if err != nil {
 		return Response{}, fmt.Errorf("%w: %s: чтение ответа: %w", service.ErrSocialUnavailable, req.URL.Host, clean(err))

@@ -1,4 +1,4 @@
-# «Охват»: всё в Docker. Запуск: docker compose up --build  →  http://localhost:8000
+# DealDo. Команда docker compose up --build запускает сайт на http://localhost:8000
 name: ohvat
 
 services:
@@ -18,10 +18,10 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Redis: общие лимиты и черновики форм редактора (без него — в памяти и PostgreSQL)
+  # Redis: сессии, коды входа, лимиты и черновики
   redis:
     image: ${REGISTRY:-docker.io/library}/redis:7-alpine
-    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -89,7 +89,6 @@ services:
       RATE_LIMIT_2FA_BURST: ${RATE_LIMIT_2FA_BURST:-}
       RATE_LIMIT_COMPLAINT_RPS: ${RATE_LIMIT_COMPLAINT_RPS:-}
       RATE_LIMIT_COMPLAINT_BURST: ${RATE_LIMIT_COMPLAINT_BURST:-}
-      KEEPALIVE_URL: ${KEEPALIVE_URL:-}
       DRAFT_MAX_KB: ${DRAFT_MAX_KB:-}
       RATE_LIMIT_DRAFT_RPS: ${RATE_LIMIT_DRAFT_RPS:-}
       RATE_LIMIT_DRAFT_BURST: ${RATE_LIMIT_DRAFT_BURST:-}

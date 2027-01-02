@@ -135,7 +135,7 @@ func TestRedis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 	prefix := "test:" + strings.ReplaceAll(t.Name(), "/", "_") + ":" + time.Now().Format("150405.000000") + ":"
 	l := NewRedis(rdb, prefix, Rate{RPS: 1, Burst: 3})
 	for i := 0; i < 3; i++ {

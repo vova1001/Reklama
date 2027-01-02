@@ -36,6 +36,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	markObject(r, t.ID)
 	writeJSON(w, http.StatusCreated, toTaskDTO(t))
 }
 
