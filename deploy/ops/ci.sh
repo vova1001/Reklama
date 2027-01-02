@@ -7,7 +7,7 @@ for file in *.sh backup/*.sh activity/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
-python3 -B -m unittest test_telegram test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev
+python3 -B -m unittest test_telegram test_telegram_apply test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev
 pwsh -NoLogo -NoProfile -File ./test-launcher.ps1
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
 python3 build.py
@@ -71,9 +71,37 @@ for item in "dev env=dev severity=critical" "critical env=prod severity=critical
   read -ra labels <<< "$item"
   docker compose exec -T alertmanager amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml --verify.receivers="${labels[0]}" "${labels[@]:1}"
 done
-# The disposable runtime still has its initial empty receiver. No reload or Telegram credentials.
-bash test-alert.sh
+# Exercise the exact image and both network paths. Route every fake Telegram
+# receiver to an unused loopback port and restore the empty route before the alert.
+sed -i '/^      - bot_token_file:/a\        api_url: http://127.0.0.1:1' alerts/alertmanager.yml
+test "$(grep -c 'api_url: http://127.0.0.1:1$' alerts/alertmanager.yml)" = 6
+reload_fixture() {
+  docker compose exec -T alertmanager wget -T 10 -qO- --post-data='' http://127.0.0.1:9093/-/reload >/dev/null
+  docker compose exec -T prometheus promtool check ready --url=http://alertmanager:9093
+  docker compose exec -T alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 config show | grep -F "name: $1" >/dev/null
+}
+docker compose exec -T alertmanager sh -ec 'test -r /etc/alertmanager/token && test -s /etc/alertmanager/token'
+reload_fixture dev
 cp "$tmp/alerts/test.yml" alerts/alertmanager.yml
+reload_fixture team
+# Reproduce the VPS resolver settings in a disposable client on the same
+# internal network. Never modify the runner's or running services' resolv.conf.
+printf '%s\n' 'nameserver 127.0.0.11' 'search .' 'options edns0 trust-ad ndots:0' > "$tmp/test-resolv.conf"
+docker compose run --rm --no-deps -T --entrypoint sh \
+  -v "$tmp/test-resolv.conf:/etc/resolv.conf:ro" prometheus -ec '
+  grep -Fxq "search ." /etc/resolv.conf
+  if wget -T 4 -qO- http://alertmanager:9093/-/ready >/dev/null; then
+    echo "BusyBox resolved the short service name"
+  else
+    echo "BusyBox could not reach Alertmanager. Checking with promtool."
+  fi
+  promtool check ready --url=http://alertmanager:9093
+  if promtool check ready --url=http://alertmanager:9093/absent; then exit 1; fi'
+bash test-alert.sh 2>&1 | tee "$tmp/test-alert.log"
+if grep -Fq 'classic matchers parser' "$tmp/test-alert.log"; then
+  echo 'The test alert must parse without the legacy amtool fallback.' >&2
+  exit 1
+fi
 docker compose exec -T prometheus sh -c 'cat > /tmp/test-rules.yml && promtool test rules /tmp/test-rules.yml' < test-rules.yml
 python3 sample.py
 python3 live.py
