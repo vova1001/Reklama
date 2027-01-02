@@ -103,6 +103,34 @@ func TestJournalOutcomes(t *testing.T) {
 	}
 }
 
+func TestJournalAdminDenial(t *testing.T) {
+	j := &testJournal{}
+	a := newAdminTest(domain.RoleNone, nil)
+	a.srv.opt.Activity = j
+	for _, action := range []struct{ method, path string }{
+		{http.MethodGet, "/api/admin/users/42"},
+		{http.MethodPost, "/api/admin/2fa/verify"},
+	} {
+		j.events = nil
+		r := meReq(action.method, action.path, "")
+		r.Header.Set("X-User-ID", "42")
+		rec := serve(a.srv, r)
+		want := activity.Event{Source: "server", UserID: 3, Action: "admin.access_denied",
+			Status: http.StatusNotFound, SupportID: rec.Header().Get("X-Support-ID")}
+		if rec.Code != 404 || len(j.events) != 1 || j.events[0] != want {
+			t.Fatalf("admin denial: %d %+v", rec.Code, j.events)
+		}
+	}
+	j.events = nil
+	serve(a.srv, httptest.NewRequest(http.MethodGet, "/api/admin/users", nil))
+	serve(a.srv, meReq(http.MethodGet, "/api/missing", ""))
+	a.auth.user.StaffRole = domain.RoleAdmin
+	serve(a.srv, meReq(http.MethodGet, "/api/admin/me", ""))
+	if len(j.events) != 0 {
+		t.Fatal("unrelated requests counted as denials")
+	}
+}
+
 func TestJournalAuth(t *testing.T) {
 	j := &testJournal{}
 	s := profSrv(&fakeAuth{user: domain.User{ID: 82}}, &fakeProfiles{}, Options{Activity: j})

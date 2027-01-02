@@ -1,0 +1,10 @@
+[Unit]
+Description=Check DealDo %i user activity every minute
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+AccuracySec=3
+
+[Install]
+WantedBy=timers.target

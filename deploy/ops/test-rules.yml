@@ -84,3 +84,27 @@ tests:
             exp_annotations:
               summary: "В PROD не включено ежедневное резервное копирование."
               value: "0.0"
+  - interval: 1m
+    input_series:
+      - series: 'dealdo_monitor_last_success_seconds{env="dev",service="risk"}'
+        values: '0+0x12'
+      - series: 'dealdo_monitor_last_success_seconds{env="prod",service="risk"}'
+        values: '0+60x12'
+      - series: 'dealdo_monitor_last_success_seconds{env="prod",service="sentry-issues"}'
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RiskMonitorStale
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: RiskMonitorStale
+        exp_alerts:
+          - exp_labels: {env: dev, service: risk, severity: critical, channel: security}
+            exp_annotations:
+              summary: "Проверка действий пользователей остановилась. Проверьте таймер dealdo-risk и доставку."
+      - eval_time: 12m
+        alertname: SentryPollStale
+        exp_alerts:
+          - exp_labels: {env: prod, service: sentry-issues, severity: warning, channel: sentry}
+            exp_annotations:
+              summary: "Больше 10 минут нет успешного опроса Sentry. Проверьте таймер dealdo-issues."

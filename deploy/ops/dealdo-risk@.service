@@ -1,0 +1,17 @@
+[Unit]
+Description=DealDo %i account review signals
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/reklama/ops
+ExecStart=/usr/bin/python3 -B /opt/reklama/ops/risk.py poll %i
+TimeoutStartSec=125
+CPUQuota=50%
+MemoryMax=128M
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/reklama/ops/data/risk

@@ -23,6 +23,7 @@ class DevAutoTests(unittest.TestCase):
         base = Path(tmp.name).resolve()
         self.enterContext(patch.object(export, "DATA", base / "activity"))
         self.enterContext(patch.object(setup, "TREE", base / "tree"))
+        self.enterContext(patch.object(setup, "PROD_RELEASE", base / "prod-current"))
         self.enterContext(patch.object(setup, "PENDING", base / "pending.json"))
         self.enterContext(patch.object(setup.secrets, "randbelow", return_value=int(CODE)))
         self.enterContext(patch.object(setup, "challenge_file", return_value=b"encrypted"))
@@ -119,7 +120,7 @@ class DevAutoTests(unittest.TestCase):
             self.vps("key-vps")
             key.assert_called_once_with(self.directory, create=True)
             self.vps("check-vps")
-            verify.assert_called_once_with(b"encrypted", b"sample\n")
+            verify.assert_called_once_with("dev", b"encrypted", b"sample\n")
             self.document.assert_not_called()
             self.assertFalse(self.path.exists())
             self.vps("dev", "forum-vps")
@@ -129,16 +130,51 @@ class DevAutoTests(unittest.TestCase):
             self.assertNotIn("sample", self.out.getvalue())
             self.assertNotIn("dummy-token", self.out.getvalue())
 
-    def test_vps_rejects_prod_and_failed_decryption(self):
+    def test_vps_rejects_unreleased_prod_and_failed_decryption(self):
         with patch.object(setup.vps_identity, "recipient", return_value=KEY) as key, \
                 patch.object(setup.vps_identity, "verify", side_effect=ValueError):
             with self.assertRaises(ValueError):
                 self.vps("prod", "forum-vps")
+            setup.PROD_RELEASE.write_text("invalid")
+            with self.assertRaises(ValueError):
+                self.vps("prod", "forum-vps")
+            self.assertFalse((export.DATA / "prod").exists())
             key.assert_not_called()
             with self.assertRaises(ValueError):
                 self.vps("dev", "forum-vps")
             self.document.assert_not_called()
             self.assertFalse(self.path.exists())
+
+    def test_prod_vps_preserves_binding_and_rejects_two_ssh(self):
+        setup.PROD_RELEASE.write_text("a" * 40 + "".join(
+            f" ghcr.io/vova1001/reklama-{part}@sha256:" + "a" * 64 for part in ("backend", "frontend")
+        ) + "\n")
+        prod = export.DATA / "prod"
+        binding = dict(BINDING, env="prod")
+        self.settings.return_value = (binding, "dummy-token")
+        with patch.object(setup.vps_identity, "recipient", return_value=KEY) as key, \
+                patch.object(setup.vps_identity, "verify") as verify:
+            self.vps("prod", "forum-vps")
+            key.assert_any_call(prod, create=True)
+            verify.assert_called_once_with("prod", b"encrypted", b"sample\n")
+            self.assertEqual(self.document.call_args.args[:3], (binding, "dealdo-prod-vps-check.txt.age", b"encrypted"))
+            self.assertEqual(export.load_config(prod)["forum"], binding)
+            config = export.load_config(prod)
+            config["start"] = "2026-01-01"
+            export.write_json(prod / "config.json", config)
+            self.vps("prod", "forum-vps")
+            self.assertEqual(export.load_config(prod), config)
+            self.settings.return_value = (dict(binding, chat_id=-112233), "dummy-token")
+            with self.assertRaises(SystemExit):
+                self.vps("prod", "forum-vps")
+            self.assertEqual(export.load_config(prod), config)
+            self.assertEqual(self.document.call_count, 2)
+            with self.assertRaises(ValueError):
+                setup.prepare_dev(prod, KEY, SESSION)
+            with self.assertRaises(ValueError):
+                self.vps("prod", "forum-finish", SESSION)
+            self.assertFalse(self.directory.exists())
+            self.assertFalse(setup.PENDING.exists())
 
     def test_vps_no_activation_after_failed_upload_or_changed_group(self):
         with patch.object(setup.vps_identity, "recipient", return_value=KEY), \
