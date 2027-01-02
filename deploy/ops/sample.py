@@ -10,6 +10,8 @@ import subprocess
 import time
 import urllib.request
 
+from external.check import fetch
+
 DATA = Path(__file__).resolve().parent / "data"
 ROOT = Path("/opt/reklama")
 
@@ -87,6 +89,8 @@ def sample(env):
     check("tls", cert)
     for path in ("/healthz", "/", "/login"):
         check(path, lambda: https(path))
+    for path in ("/api/home", "/api/auth/config"):
+        check(path, lambda: fetch((host, path)) is None)
     disk = shutil.disk_usage(DATA)
     metric("disk_percent", 100 * disk.used / disk.total)
     backup = DATA / ("backup-ok" if env == "dev" else "prod-backup-ok")

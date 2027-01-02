@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # No external probes in these tests. Only report an installed export service.
     with patch.object(sample, "services", return_value={}), \
+            patch.object(sample, "fetch", side_effect=[None, "bad JSON"] * 5), \
             patch.object(sample.socket, "create_connection", side_effect=OSError), \
             patch.object(sample.urllib.request, "urlopen", side_effect=OSError):
         for env, state, expected_failure in [
@@ -35,6 +36,8 @@ with tempfile.TemporaryDirectory() as tmp:
         ]:
             with patch.object(sample, "run", side_effect=["active", "inactive", state]) as run:
                 metrics = sample.sample(env)
+                assert f'dealdo_up{{env="{env}",service="/api/home"}} 1.0' in metrics
+                assert f'dealdo_up{{env="{env}",service="/api/auth/config"}} 0.0' in metrics
                 assert run.call_args.args[2] == f"dealdo-activity@{env}.service"
                 rows = [row for row in metrics if row.startswith("dealdo_activity_export_failed")]
                 assert rows == ([] if expected_failure is None else [

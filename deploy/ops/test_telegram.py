@@ -53,7 +53,24 @@ class TelegramTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 config(value, IDS)
 
-    @patch("telegram_send.api", return_value={"message_id": 100})
+    def test_dashboard_links(self):
+        data = config(CHAT, IDS)
+        with open("dashboards/api.json") as dashboard:
+            api = json.load(dashboard)
+        with open("dashboards/dealdo.json") as dashboard:
+            overview = json.load(dashboard)
+        for board in (api, overview):
+            self.assertIn(f'https://grafana.dealdo.site/d/{board["uid"]}?var-env=', data)
+        for key in ("env", "route", "method"):
+            self.assertIn(key, {var["name"] for var in api["templating"]["list"]})
+            self.assertIn(f"var-{key}=", data)
+        logs = next(p for p in api["panels"] if p["type"] == "logs")
+        self.assertIn(f'viewPanel={logs["id"]}"', data)
+        self.assertIn("$alert.StartsAt.UnixMilli", data)
+        self.assertIn("equal: [env, method, route]", data)
+
+    @patch("telegram_send.api", return_value={"message_id": 100, "chat": {"id": int(CHAT)},
+                                              "message_thread_id": IDS["reports"]})
     def test_sender(self, api):
         with tempfile.TemporaryDirectory() as tmp, patch("telegram_send.BASE", Path(tmp)):
             self.assertFalse(send("reports", "not configured"))

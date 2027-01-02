@@ -6,7 +6,7 @@ from sample import ROOT, DATA, services
 def expected(group, env):
     names = services(env)
     if group == "sample":
-        keys = set(names) | {"tls", "/healthz", "/", "/login"}
+        keys = set(names) | {"tls", "/healthz", "/", "/login", "/api/home", "/api/auth/config"}
         if "objects" in names:
             keys.add("s3-bucket")
         return keys

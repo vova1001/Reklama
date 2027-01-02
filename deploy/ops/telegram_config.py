@@ -19,6 +19,10 @@ def config(chat, topics):
   group_interval: 5m
   repeat_interval: 4h
   routes:
+    - receiver: dev
+      matchers: ['alertname="DealDoDeliveryTest"', 'env="dev"']
+      group_wait: 5s
+      group_interval: 30s
     - receiver: backup
       matchers: ['channel="backup"']
     - receiver: security
@@ -32,6 +36,9 @@ def config(chat, topics):
       group_wait: 10s
       repeat_interval: 1h
 inhibit_rules:
+  - source_matchers: ['alertname="Route5xxBurst"']
+    target_matchers: ['alertname="Route5xx"']
+    equal: [env, method, route]
   - source_matchers: ['alertname="DiskCritical"']
     target_matchers: ['alertname="DiskFullSoon"']
   - source_matchers: ['alertname="HighErrorRate"']
@@ -53,10 +60,13 @@ receivers:
         routing += """        send_resolved: true
         parse_mode: HTML
         message: |-
+          {{- $env := or .CommonLabels.env "dev" -}}
+          {{- $alert := index .Alerts 0 -}}
           {{ if eq .Status "resolved" }}✅ Снято{{ else if eq .CommonLabels.severity "critical" }}🔴 Срочно{{ else }}🟡 Внимание{{ end }} · DealDo · {{ or .CommonLabels.env "VPS" }}
-          {{ .CommonLabels.alertname }} {{ .CommonLabels.service }} {{ .CommonLabels.method }} {{ .CommonLabels.route }}
-          {{ with index .Alerts 0 }}{{ .Annotations.summary }}{{ if eq $.Status "firing" }} {{ .Annotations.value }}{{ end }}{{ end }}
-          https://grafana.dealdo.site/d/{{ if .CommonLabels.route }}dealdo-http{{ else }}dealdo-dev{{ end }}?var-env={{ or .CommonLabels.env "dev" }}
+          {{ .CommonLabels.alertname }}{{ with .CommonLabels.service }} · {{ . }}{{ end }}{{ with .CommonLabels.method }} · {{ . }}{{ end }}{{ with .CommonLabels.route }} {{ . }}{{ end }}
+          {{ $alert.Annotations.summary }}{{ if eq .Status "firing" }}{{ with $alert.Annotations.value }} {{ . }}{{ end }}{{ end }}
+          {{ if .CommonLabels.route }}<a href="https://grafana.dealdo.site/d/dealdo-http?var-env={{ $env }}&amp;var-method={{ .CommonLabels.method }}&amp;var-route={{ .CommonLabels.route }}&amp;time={{ $alert.StartsAt.UnixMilli }}&amp;time.window=1800000">Маршрут в Grafana</a> · <a href="https://grafana.dealdo.site/d/dealdo-http?var-env={{ $env }}&amp;var-method={{ .CommonLabels.method }}&amp;var-route={{ .CommonLabels.route }}&amp;time={{ $alert.StartsAt.UnixMilli }}&amp;time.window=1800000&amp;viewPanel=15">Журнал API</a>
+          {{ end }}<a href="https://grafana.dealdo.site/d/dealdo-dev?var-env={{ $env }}&amp;from=now-1h&amp;to=now">Grafana · VPS и сервисы</a>
 """
     return routing
 

@@ -10,6 +10,7 @@ import time
 from urllib.parse import urlencode
 
 from sample import ROOT, run, services
+from telegram_send import grafana
 
 TOPICS = ROOT / "ops/telegram.topics"
 MOSCOW = timezone(timedelta(hours=3))
@@ -113,6 +114,7 @@ def digest(now):
             lines.append("Новые аккаунты и задания · нет данных")
         else:
             lines.append(f"Новых аккаунтов {users} · создано заданий {tasks}")
+        lines.append(f"Grafana за сутки · {grafana(env, at=now)}")
         if not metrics:
             lines.append("Мониторинг и резервные копии · нет данных")
             continue

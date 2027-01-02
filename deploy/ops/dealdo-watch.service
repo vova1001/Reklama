@@ -1,0 +1,16 @@
+[Unit]
+Description=DealDo host watchdog for Prometheus and Alertmanager
+After=network-online.target
+ConditionPathExists=/opt/reklama/ops/telegram.topics
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/reklama/ops
+ExecStart=/usr/bin/python3 -B /opt/reklama/ops/watch.py
+TimeoutStartSec=210
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/reklama/ops/data

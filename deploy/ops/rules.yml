@@ -25,6 +25,15 @@ groups:
         annotations:
           summary: "Сбой сбора метрик. Проверь {{ $labels.instance }}."
           value: '{{ printf "%.1f" $value }}'
+      - alert: PrometheusAlertingFailed
+        expr: |
+          prometheus_notifications_alertmanagers_discovered == 0
+          or increase(prometheus_notifications_dropped_total[10m]) > 0
+          or increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+          or increase(prometheus_rule_group_iterations_missed_total[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus пропускает проверки или уведомления. Проверь правила и связь с Alertmanager."
       - alert: ServiceDown
         expr: |
           dealdo_up == 0 or dealdo_live_up == 0
@@ -57,6 +66,11 @@ groups:
         annotations:
           summary: "Оперативная память VPS занята более чем на 90% в течение 5 минут."
           value: '{{ printf "%.1f" $value }}%'
+      - alert: VPSOutOfMemory
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Ядро VPS завершило процесс из-за нехватки памяти. Проверь RAM и перезапуски контейнеров."
       - alert: ContainerMemoryHigh
         expr: |
           dealdo_memory_percent > 90
@@ -89,13 +103,35 @@ groups:
         annotations:
           summary: "До окончания срока сертификата осталось меньше 14 дней."
           value: '{{ printf "%.1f" $value }} дн.'
-      - alert: BackendErrors
+      # A new status series starts at one, so increase() alone loses the
+      # first error. Use the rolling log count and the counter as a fallback
+      # on truncated log windows. Never add two observations of the same 5xx.
+      - record: dealdo:route_5xx:5m
         expr: |
-          increase(dealdo_backend_5xx_total[5m]) >= 3 or max_over_time(dealdo_observed_5xx[5m]) >= 3
+          max by (env, method, route) (
+            label_replace(dealdo_route_5xx_5m, "source", "logs", "", "")
+            or
+            floor(sum by (env, method, route) (
+              increase(dealdo_http_requests_total{status=~"5.."}[5m])
+            ))
+          )
+      - alert: Route5xx
+        expr: dealdo:route_5xx:5m > 0
         labels: {severity: warning}
         annotations:
-          summary: "За 5 минут несколько ошибок 5xx. См. журнал API."
-          value: '{{ printf "%.0f" $value }}'
+          summary: "На маршруте API за последние 5 минут был ответ 5xx. Проверь журнал запросов."
+      - alert: Route5xxBurst
+        expr: dealdo:route_5xx:5m >= 3
+        labels: {severity: critical}
+        annotations:
+          summary: "За 5 минут на одном маршруте API зафиксировано не менее трёх ответов 5xx."
+      - alert: BackendErrors
+        expr: |
+          (increase(dealdo_backend_5xx_total[5m]) > 0 or max_over_time(dealdo_observed_5xx[5m]) > 0)
+          unless on (env) (dealdo:route_5xx:5m > 0)
+        labels: {severity: warning}
+        annotations:
+          summary: "API вернул 5xx. Не удалось определить маршрут. Проверь журнал API."
       - alert: HighErrorRate
         expr: |
           100 * sum by(env) (increase(dealdo_backend_5xx_total[5m]))
@@ -107,14 +143,6 @@ groups:
         annotations:
           summary: "Свыше 5% ответов API за 5 минут с ошибками 5xx."
           value: '{{ printf "%.1f" $value }}%'
-      - alert: LoginFailing
-        expr: |
-          sum by(env,method,route) (increase(dealdo_http_requests_total{route=~"/api/auth/.+",status=~"5.."}[5m])) >= 3
-        for: 1m
-        labels: {severity: critical}
-        annotations:
-          summary: "Три или больше серверных ошибок авторизации за 5 минут."
-          value: '{{ printf "%.0f" $value }}'
       - alert: SlowAPI
         expr: |
           histogram_quantile(0.95, sum by(env,method,route,le) (
@@ -279,3 +307,11 @@ groups:
         labels: {severity: warning, channel: sentry}
         annotations:
           summary: "Больше 10 минут нет успешного опроса Sentry. Проверьте таймер dealdo-issues."
+  - name: dealdo-drill
+    rules:
+      # Dedicated time-bounded gauge. Never modify real API/VPS counters.
+      - alert: DealDoDeliveryTest
+        expr: dealdo_delivery_probe{env="dev"} > time()
+        labels: {severity: warning, method: GET, route: /api/home}
+        annotations:
+          summary: "🧪 Учебная проверка оповещений о 5xx. Ошибку на сайте не вызывали."

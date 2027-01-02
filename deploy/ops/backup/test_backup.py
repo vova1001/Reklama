@@ -185,7 +185,8 @@ class LocalBackupChecks(unittest.TestCase):
     def test_notifications_do_not_expose_secrets_or_change_result(self):
         args = SimpleNamespace(env="dev", action="run", backend=None)
         send = Mock(side_effect=RuntimeError("private token"))
-        with patch.dict(sys.modules, telegram_send=SimpleNamespace(send=send)), \
+        grafana = Mock(return_value="https://grafana.dealdo.site/d/dealdo-dev?var-env=dev")
+        with patch.dict(sys.modules, telegram_send=SimpleNamespace(send=send, grafana=grafana)), \
                 patch.object(sys, "path", sys.path.copy()), \
                 patch.object(backup, "open_repository", return_value=self.remote), \
                 patch.object(backup, "backup") as make_backup:
@@ -199,6 +200,9 @@ class LocalBackupChecks(unittest.TestCase):
                 self.assertIn("DEV", text)
                 self.assertIn(status, text)
                 self.assertNotIn("private", text)
+                self.assertIn(grafana.return_value, text)
+                self.assertEqual(call.kwargs["silent"], status == "✅")
+            grafana.assert_called_with("dev", "backup")
 
 
 if __name__ == "__main__":

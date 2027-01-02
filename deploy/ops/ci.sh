@@ -7,7 +7,7 @@ for file in *.sh backup/*.sh activity/*.sh; do bash -n "$file"; done
 python3 -m unittest discover -s external
 python3 test_env.py
 python3 test_live.py
-python3 -B -m unittest test_telegram test_telegram_apply test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev test_risk
+python3 -B -m unittest test_telegram test_telegram_apply test_report test_sentry_issues test_forum_files test_github_alerts test_auto_dev test_risk test_watch test_drill
 pwsh -NoLogo -NoProfile -File ./test-launcher.ps1
 RUN_RESOURCE_DOCKER_TEST=1 python3 test_resources.py
 python3 build.py
@@ -50,6 +50,12 @@ assert not any(k in s["grafana"]["environment"] for k in ("GF_SECURITY_ADMIN_PAS
 assert s["grafana"]["ports"][0]["host_ip"]=="127.0.0.1"'
 docker compose up -d
 bash check.sh
+# Real binaries, disposable storage, fake Telegram on loopback. No public receivers.
+mkdir -p "$tmp/bin"
+docker compose cp prometheus:/bin/prometheus "$tmp/bin/prometheus"
+docker compose cp alertmanager:/bin/alertmanager "$tmp/bin/alertmanager"
+chmod +x "$tmp/bin/"{prometheus,alertmanager}
+PATH="$tmp/bin:$PATH" python3 -B -m unittest -v test_pipeline
 password=$(sed -n "s/^OPS_PASSWORD=//p" .env)
 printf 'user = "techlead:%s"\n' "$password" | curl -fsS --config - http://127.0.0.1:13000/api/dashboards/uid/dealdo-dev | grep "DealDo" >/dev/null
 printf 'user = "techlead:%s"\n' "$password" | curl -fsS --config - http://127.0.0.1:13000/api/dashboards/uid/dealdo-http | grep "dealdo_http_requests_total" >/dev/null
@@ -137,6 +143,8 @@ for i in {1..15}; do
      docker compose exec -T prometheus promtool query instant http://localhost:9090 'dealdo_http_duration_seconds_count{env="dev"}' | grep -q '=> 10 '; then
     docker compose exec -T prometheus wget -qO- "http://loki:3100/loki/api/v1/query_range?query=%7Bjob%3D%22dealdo%22%7D" | grep -q collector || { sleep 4; continue; }
     docker compose exec -T prometheus wget -qO- "http://loki:3100/loki/api/v1/query_range?query=$support_query" | grep support_id >/dev/null || { sleep 4; continue; }
+    python3 -B watch.py --check
+    docker compose exec -T prometheus promtool query instant http://localhost:9090 node_vmstat_oom_kill | grep '=>' >/dev/null
     echo "All five targets ready, HTTP histogram and support ID verified"
     exit 0
   fi

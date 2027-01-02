@@ -94,6 +94,7 @@ class TestIssues(unittest.TestCase):
         self.assertIn("Новые · 1", text)
         self.assertIn("Повторились · 1", text)
         self.assertIn("Вернулись после исправления · 1", text)
+        self.assertFalse(self.sender.call_args.kwargs["silent"])
         self.assertIn("https://dealdo-1g.sentry.io/issues/2/", text)
         for secret in ("other.invalid", "private", TOKEN, "/issues/4/"):
             self.assertNotIn(secret, text.lower())
@@ -103,6 +104,7 @@ class TestIssues(unittest.TestCase):
         self.api([issue("2", last=120, substatus="regressed")])
         self.assertTrue(issues.poll("dev"))
         self.assertIn("Повторились · 1", self.sender.call_args.args[1])
+        self.assertTrue(self.sender.call_args.kwargs["silent"])
 
     def test_prod_filter_and_safe_pagination(self):
         self.enable([], env="prod")
@@ -123,7 +125,9 @@ class TestIssues(unittest.TestCase):
         text = self.sender.call_args.args[1]
         self.assertIn("PROD", text)
         self.assertIn("Новые · 20", text)
-        self.assertEqual(text.count("https://"), 2)
+        self.assertEqual(text.count("https://dealdo-1g.sentry.io/issues/"), 2)
+        self.assertIn(f"/d/dealdo-http?var-env=prod&from={(NOW-3600)*1000}&to={NOW*1000}", text)
+        self.assertFalse(self.sender.call_args.kwargs["silent"])
 
     def test_refuse_wrong_scopes_redirect_or_project(self):
         responses = self.conn.return_value.getresponse

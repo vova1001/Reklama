@@ -1,6 +1,11 @@
 import io
 import json
 import ssl
+import shutil
+import subprocess
+import tempfile
+import textwrap
+from pathlib import Path
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
@@ -16,7 +21,28 @@ def reply(status, body=b"", content_type="application/json"):
     return response
 
 
+def receipt(topic, chat=-42):
+    msg = {"chat": {"id": chat}, "message_id": 25, "message_thread_id": topic}
+    return reply(200, json.dumps({"ok": True, "result": msg}).encode())
+
+
 class ProbeTest(unittest.TestCase):
+    def test_api_contracts(self):
+        for path, data in [("/api/home", dict(categories=[], faq=[], creatorPlans=[], businessPlans=[])),
+                           ("/api/auth/config", dict(google=False, email=True, csrfToken="secret"))]:
+            self.assertIsNone(check.validate(reply(200, json.dumps(data).encode()), path))
+            self.assertTrue(check.validate(reply(200, b'{}'), path))
+            self.assertTrue(check.validate(reply(503), path))
+
+    @patch("check.time.sleep")
+    @patch("check.fetch", side_effect=lambda pair: "connection failed" if pair[1] == "/api/home" else None)
+    def test_partial_outage_exports_only_paths(self, fetch, sleep):
+        with tempfile.TemporaryDirectory() as work, redirect_stdout(io.StringIO()):
+            target = Path(work) / "output"
+            with patch.dict("os.environ", GITHUB_OUTPUT=str(target)):
+                self.assertEqual(check.run("dev"), 1)
+            self.assertEqual(target.read_text(), "failed_paths=/api/home\n")
+
     def test_page_guards(self):
         for path, marker in check.HTML.items():
             body = b"<html><h1 " + marker + b"></h1></html>"
@@ -51,16 +77,16 @@ class ProbeTest(unittest.TestCase):
     @patch("check.time.sleep")
     @patch("check.fetch")
     def test_retry_healthy_round_and_no_premature_success(self, fetch, sleep):
-        with redirect_stdout(io.StringIO()):
-            fetch.side_effect = ["connection failed", None, None, None, None, None]
+        with redirect_stdout(io.StringIO()), patch.dict("os.environ", GITHUB_OUTPUT=""):
+            fetch.side_effect = ["connection failed"] + [None] * 9
             self.assertEqual(check.run("dev"), 0)
-            self.assertEqual(fetch.call_count, 6)
+            self.assertEqual(fetch.call_count, 10)
             sleep.assert_called_once_with(3)
             fetch.reset_mock()
             fetch.side_effect = None
             fetch.return_value = "HTTP 503"
             self.assertEqual(check.run("prod", True), 1)
-            self.assertEqual(fetch.call_count, 15)
+            self.assertEqual(fetch.call_count, 21)
             hosts = {call.args[0][0] for call in fetch.call_args_list}
             self.assertEqual(hosts, {"dealdo.site", "grafana.dealdo.site"})
 
@@ -72,10 +98,33 @@ class ProbeTest(unittest.TestCase):
                              {(check.GRAFANA, "/api/health"), (check.GRAFANA, "/api/user")})
             fetch.reset_mock()
             self.assertEqual(check.run("dev", True), 0)
-            self.assertEqual(fetch.call_count, 5)
+            self.assertEqual(fetch.call_count, 7)
 
 
 class NotificationTest(unittest.TestCase):
+    @patch.dict("os.environ", {"FAILED_PATHS": "/api/home,/api/auth/config,secret,/api/user"}, clear=True)
+    def test_safe_deep_links_and_failed_probes(self):
+        for env in ("dev", "prod"):
+            for state in ("down", "recovered", "deployment"):
+                text = notify.message(env, state)["text"]
+                self.assertIn(f"/d/dealdo-dev?var-env={env}&from=now-1h&to=now", text)
+                self.assertNotIn("secret", text)
+                self.assertNotIn("/api/user", text)
+                self.assertEqual("/api/home" in text, state == "down")
+                self.assertEqual("/d/dealdo-http?" in text, state == "down")
+        self.assertIn("/api/user", notify.message("grafana", "down")["text"])
+
+    @patch("notify.http.client.HTTPSConnection")
+    @patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "1000:dummy_value", "TELEGRAM_CHAT_ID": "-42"},
+                clear=True)
+    def test_missing_topic_and_wrong_telegram_receipt(self, client):
+        self.assertFalse(notify.send("dev", "down"))
+        client.assert_not_called()
+        with patch.dict("os.environ", TG_TOPIC_DEV="9"):
+            for res in (receipt(8), receipt(9, -666), reply(200, b'{"ok":true}')):
+                client.return_value.getresponse.return_value = res
+                self.assertFalse(notify.send("dev", "down"))
+
     @patch.dict("os.environ", {"TG_TOPIC_DEPLOY": "7", "TG_TOPIC_CRITICAL": "8", "TG_TOPIC_DEV": "9"},
                 clear=True)
     def test_topic_routing(self):
@@ -129,7 +178,7 @@ class NotificationTest(unittest.TestCase):
     }, clear=True)
     def test_only_safe_identifiers_in_deployment(self, client):
         conn = client.return_value
-        conn.getresponse.return_value = reply(200, b'{"ok":true}')
+        conn.getresponse.return_value = receipt(154)
         self.assertTrue(notify.send("prod", "deployment"))
         payload = json.loads(conn.request.call_args.args[2])
         self.assertEqual(payload["message_thread_id"], 154)
@@ -151,7 +200,8 @@ class NotificationTest(unittest.TestCase):
         client.assert_not_called()
 
     @patch("notify.http.client.HTTPSConnection")
-    @patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "1000:dummy_value", "TELEGRAM_CHAT_ID": "-42"}, clear=True)
+    @patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "1000:dummy_value", "TELEGRAM_CHAT_ID": "-42",
+                               "TG_TOPIC_CRITICAL": "8", "TG_TOPIC_DEV": "9"}, clear=True)
     def test_delivery_is_mocked_and_no_redirects(self, client):
         conn = client.return_value
         conn.getresponse.return_value = reply(307)
@@ -159,7 +209,7 @@ class NotificationTest(unittest.TestCase):
         self.assertEqual(conn.request.call_count, 1)
         conn.getresponse.return_value = reply(200, b'{"ok":false}')
         self.assertFalse(notify.send("prod", "recovered"))
-        conn.getresponse.return_value = reply(200, b'{"ok":true}')
+        conn.getresponse.return_value = receipt(8)
         self.assertTrue(notify.send("prod", "recovered"))
         self.assertEqual(client.call_args.args[0], "api.telegram.org")
         self.assertNotIn(b"dummy_value", conn.request.call_args.args[2])
@@ -167,6 +217,42 @@ class NotificationTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as output:
             self.assertFalse(notify.send("dev", "down"))
         self.assertEqual(output.getvalue(), "")
+
+
+WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/availability.yml"
+
+
+@unittest.skipUnless(WORKFLOW.is_file() and shutil.which("jq"), "requires a full checkout and jq")
+class WorkflowTest(unittest.TestCase):
+    def test_transition_and_retry(self):
+        # Execute the shell used on GitHub with local job data and no credentials.
+        body = WORKFLOW.read_text().split("id: transition", 1)[1]
+        script = textwrap.dedent(body.split("run: |\n", 1)[1].split("      - name:", 1)[0])
+        stub = """
+gh() {
+  if [[ $2 == --method ]]; then echo 123; return; fi
+  jq -r "$4" <<< "$JOBS"
+}
+"""
+        for last, delivery, result, state in (
+            ("success", "skipped", "failure", "down"),
+            ("failure", "success", "failure", ""),
+            ("failure", "skipped", "failure", ""),
+            ("failure", "failure", "failure", "down"),
+            ("failure", "success", "success", "recovered"),
+            ("success", "failure", "success", "recovered"),
+            ("success", "success", "success", ""),
+        ):
+            steps = [dict(name="HTTPS and page checks", conclusion=last),
+                     dict(name="Telegram delivery", conclusion=delivery)]
+            jobs = [dict(name="probe-prod", steps=[]), dict(name="probe-dev", steps=steps)]
+            with self.subTest(last=last, delivery=delivery, result=result), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "output"
+                out.touch()
+                subprocess.run(["bash", "-c", stub + script], check=True, timeout=5,
+                               env=dict(GITHUB_REPOSITORY="test/test", GITHUB_OUTPUT=str(out), STAGE="dev",
+                                        RESULT=result, JOBS=json.dumps(dict(jobs=jobs))))
+                self.assertEqual(out.read_text().strip(), f"state={state}" if state else "")
 
 
 if __name__ == "__main__":

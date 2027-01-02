@@ -7,6 +7,7 @@ CHECK_GRAFANA=true python3 -B external/check.py --env dev
 [[ $(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' https://grafana.dealdo.site/metrics) == 404 ]]
 systemctl is-active --quiet dealdo-live.timer
 systemctl is-active --quiet dealdo-sample.timer
+systemctl is-active --quiet dealdo-watch.timer
 systemctl start dealdo-live.service dealdo-sample.service
 python3 -B verify_data.py
 for attempt in {1..12}; do
@@ -19,6 +20,7 @@ for attempt in {1..12}; do
   sleep 4
 done
 if [[ -s telegram.token && -s alerts/token ]]; then echo 'Telegram: configured'; else echo 'Telegram: OFF'; fi
+python3 -B watch.py --check
 for env in dev prod; do
   if [[ ! -s /opt/reklama/$env/current ]]; then echo "$env: awaiting release"; continue; fi
   if [[ -s /opt/reklama/$env/.sentry-dsn ]]; then echo "$env Sentry DSN: installed"; else echo "$env Sentry: OFF"; fi

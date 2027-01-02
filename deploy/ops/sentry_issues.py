@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 import warnings
 
 from forum_files import secure_file
-from telegram_send import checked_topics, send
+from telegram_send import checked_topics, grafana, send
 
 ROOT = Path("/opt/reklama")
 DATA = ROOT / "ops/data/sentry-issues"
@@ -127,6 +127,7 @@ def snapshot(env, config):
 
 
 def summary(env, org, previous, current, recovered):
+    """Return bounded text and whether this batch contains new or regressed issues."""
     groups = {"Вернулись после исправления": [], "Новые": [], "Повторились": [], "Закрыты в Sentry": []}
     for key, issue in current["issues"].items():
         old = previous["issues"].get(key)
@@ -164,7 +165,11 @@ def summary(env, org, previous, current, recovered):
                 parts.append(f"последнее {last:%d.%m %H:%M} UTC")
                 lines.append(" · ".join(parts))
                 lines.append(f"https://{org}.sentry.io/issues/{key}/")
-    return "\n".join([f"Sentry · {env.upper()}", *lines]) if lines else ""
+    if not lines:
+        return "", False
+    lines.append(f"API и ошибки JS · {grafana(env, 'api', current['at'])}")
+    urgent = bool(groups["Новые"] or groups["Вернулись после исправления"])
+    return "\n".join([f"Sentry · {env.upper()}", *lines]), urgent
 
 
 def save(path, data):
@@ -211,7 +216,8 @@ def configure(env, action):
         if resume:
             # Validate the checkpoint without consuming queued changes or resetting the poller.
             summary(env, settings["org"], load(state), baseline, False)
-        if not send("sentry", f"Sentry · {env.upper()}\nТест связи. API групп ошибок доступен."):
+        if not send("sentry", f"Sentry · {env.upper()}\nТест связи. API групп ошибок доступен.\n"
+                    f"API и ошибки JS · {grafana(env, 'api')}"):
             raise SystemExit("Тест не доставлен в тему Sentry. Настройки не изменены.")
         if resume:
             print("Доступ к API и доставка в тему Sentry проверены. Очередь событий сохранена.")
@@ -234,14 +240,15 @@ def poll(env):
         settings = load(config)
         previous = load(state)
         current = snapshot(env, settings)
-        text = summary(env, settings["org"], previous, current, failed.exists())
+        text, urgent = summary(env, settings["org"], previous, current, failed.exists())
     except FAILURES:
         if not failed.exists() or time.time() - failed.stat().st_mtime >= 3600:
             if send("sentry", f"Sentry · {env.upper()}\nНе удалось проверить ошибки. Проверьте доступ к API, "
-                    "права токена, проект и настройки опроса на VPS."):
+                    f"права токена, проект и настройки опроса на VPS.\nМониторинг · {grafana(env)}",
+                    silent=False):
                 failed.touch()
         return False
-    if text and not send("sentry", text):
+    if text and not send("sentry", text, silent=not urgent):
         return False  # Leave the last successful observation in place for a retry.
     save(state, current)
     failed.unlink(missing_ok=True)
