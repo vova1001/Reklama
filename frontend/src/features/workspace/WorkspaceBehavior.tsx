@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { takeGoogleMode } from '../../lib/registration';
 
 const enhancements: [string, () => Promise<unknown>][] = [
   ['[data-app]', () => import('../../scripts/app')],
@@ -19,6 +20,10 @@ const enhancements: [string, () => Promise<unknown>][] = [
 
 export default function WorkspaceBehavior() {
   useEffect(() => {
+    if (location.pathname === '/app') {
+      const mode = takeGoogleMode();
+      if (mode) return location.replace(`/register/${mode}`);
+    }
     for (const [selector, load] of enhancements) if (document.querySelector(selector)) void load();
   }, []);
   return null;

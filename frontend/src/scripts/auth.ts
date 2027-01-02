@@ -1,6 +1,8 @@
 // Вход (Telegram-бот, Google, почта с кодом). Все запросы — с CSRF-токеном, ошибки — понятным языком рядом с полем.
-// После входа — сразу приложение (/app); роль не выбирается: один аккаунт — два режима, переключаются внутри.
+// Обычный вход ведёт в ленту. Выбор на лендинге возвращает к нужному редактору через проверку режима.
 import type { components } from '../lib/api.gen';
+import type { Mode } from '../lib/auth';
+import { rememberGoogleMode } from '../lib/registration';
 import { $, $$, api, busy, clearErrs, countdown, mmss, setErr, showFields, type ApiError } from '../lib/client';
 
 type LoginResult = components['schemas']['LoginResult'];
@@ -12,7 +14,7 @@ const APP = '/app';
 
 // ===== вход: способы, почта, код, Telegram =====
 // Согласие — одна строка под кнопками («Продолжая, вы принимаете…»): нажатие способа входа и есть согласие.
-export function initLogin(root: HTMLElement) {
+export function initLogin(root: HTMLElement, audience?: Mode) {
   const panes = $$('[data-pane]', root);
   const start = $('[data-pane="start"]', root);
   if (!start) return;
@@ -22,10 +24,12 @@ export function initLogin(root: HTMLElement) {
     (focus ?? $<HTMLElement>('.pane-t', pane(name)))?.focus();
   };
   const consent = true;
+  const finish = (next: string) => location.assign(audience ? `/register/${audience}` : next);
 
   // Google: обычный переход
   $<HTMLAnchorElement>('[data-google]', start)?.addEventListener('click', (e) => {
     e.preventDefault();
+    rememberGoogleMode(audience);
     location.assign(`/api/auth/google/start?${new URLSearchParams({ consent: '1' })}`);
   });
 
@@ -56,7 +60,7 @@ export function initLogin(root: HTMLElement) {
         return;
       }
       const r = await api<LoginResult>('POST', '/api/auth/telegram', { user, consent });
-      if (r.ok) return location.assign(r.data.next);
+      if (r.ok) return finish(r.data.next);
       busy(btn, false);
       setErr(errRoot, errRoot === start ? 'form' : 'tg', r.error.message);
     });
@@ -95,7 +99,7 @@ export function initLogin(root: HTMLElement) {
         if (r.data.status === 'ok') {
           tgWaitText!.textContent = 'Вход подтверждён, открываем приложение…';
           tgStop();
-          return location.assign(r.data.next ?? APP);
+          return finish(r.data.next ?? APP);
         }
         continue;
       }
@@ -312,7 +316,7 @@ export function initLogin(root: HTMLElement) {
     const r = await api<LoginResult>('POST', '/api/auth/email/verify', { email: sentTo, code: c });
     if (r.ok) {
       if (verifyBtn) verifyBtn.querySelector('span')!.textContent = 'Входим…';
-      location.assign(r.data.next);
+      finish(r.data.next);
       return;
     }
     verifying = false;

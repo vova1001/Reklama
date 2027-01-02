@@ -113,7 +113,7 @@ test('«Это не я» в боте — страница показывает �
   expect(again).not.toContain(token);
   // «Другой способ» — назад к кнопкам
   await page.getByRole('button', { name: 'Другой способ' }).click();
-  await expect(page.locator('h1')).toHaveText('Вход в Охват');
+  await expect(page.locator('h1')).toHaveText('Вход в DealDo');
 });
 
 test('бот: команды, чужой секрет вебхука, битые и чужие ссылки', async ({ request }) => {
